@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard Admin · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css"></head>
+<body>
+<div id="atas"></div>
+<main class="wadah" style="padding-bottom:64px"><h1 id="judulHalaman" style="font-size:26px;margin:28px 0 20px">Tutor</h1>
+<div id="panel"></div></main>
+<script src="js/app.js"></script><script src="js/dash.js"></script>
+<script>
+const link = u => u ? `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--ungu)">lihat</a>` : '-';
+const guruAktif = async () => (await ambil('/admin/guru', {status:'aktif'})).map(g => [g.id_pengajar, g.nama_lengkap]);
+const patch = (p, b) => api(p, {method:'PATCH', body:b});
+const catat = (judul, ket, fn, label = 'catatan_admin') => formModal(judul, [{n:label, l:'Catatan (opsional)', t:'textarea'}], b => fn(b), muatUlang, ket);
+
+const HALAMAN = [
+{id:'antrean', judul:'Antrean', render: async k => {
+  const rows = await ambil('/admin/antrean'), hit = {};
+  rows.forEach(r => hit[r.jenis] = (hit[r.jenis] || 0) + 1);
+  k.append(h(`<div class="panel"><h2>Menunggu keputusan admin</h2>${Object.entries(hit).map(([j, n]) => `<span class="lencana" style="margin:0 6px 6px 0">${esc(j.replace(/_/g, ' ').replace(/guru|pengajar/g, 'tutor'))}: ${n}</span>`).join('') || '<p class="meta">Tidak ada yang menunggu.</p>'}</div>`));
+  if (rows.length) k.append(tabel(rows, Object.keys(rows[0]).map(c => [c.replace(/_/g, ' '), r => esc(c === 'jenis' ? String(r[c]).replace(/guru|pengajar/g, 'tutor') : r[c] ?? '')])));
+}},
+{id:'guru', judul:'Tutor', render: async k => {
+  const sel = h('<select class="isian" aria-label="Status tutor" style="max-width:220px;margin-bottom:12px">' + ['menunggu', 'revisi', 'aktif', 'ditolak', 'nonaktif'].map(s => `<option value="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('') + '</select>');
+  const out = h('<div></div>'); k.append(sel, out);
+  const muat = async () => {
+    out.innerHTML = '';
+    out.append(tabel(await ambil('/admin/guru', {status:sel.value}), [['Nama', x => esc(x.nama_lengkap)], ['Kota', x => esc(x.kota || '')], ['Status', x => lencana(x.status_pengajar)],
+      ['Keahlian menunggu', x => x.keahlian_menunggu], ['Terverifikasi', x => x.keahlian_terverifikasi]], x => [['Tinjau', () => tinjauGuru(x.id_pengajar)]]));
+  };
+  sel.onchange = muat; muat();
+}},
+{id:'kelas', judul:'Kelas dan jadwal', render: async k => {
+  const rows = await ambil('/admin/kelas');
+  const buat = h('<button class="btn kecil">+ Buat kelas</button>');
+  buat.onclick = async () => formModal('Buat kelas', [{n:'id_pengajar', l:'Tutor', t:'select', o:await guruAktif(), r:true},
+    {n:'id_kategori', l:'Kategori', t:'select', o:(await ambil('/admin/kategori')).map(c => [c.id_kategori, c.nama_kategori]), r:true}, {n:'nama_kelas', l:'Nama kelas', r:true},
+    {n:'level', l:'Level', t:'select', o:[['dasar', 'Dasar'], ['menengah', 'Menengah'], ['lanjutan', 'Lanjutan']], r:true},
+    {n:'tipe_pelaksanaan', l:'Tipe', t:'select', o:[['tatap_muka', 'Tatap muka'], ['online', 'Online']], r:true},
+    {n:'kota', l:'Kota'}, {n:'nama_lokasi', l:'Nama lokasi'}, {n:'alamat_lengkap', l:'Alamat', t:'textarea'}, {n:'deskripsi', l:'Deskripsi', t:'textarea'}],
+    b => api('/admin/kelas', {method:'POST', body:b}), muatUlang);
+  k.append(bagian('Semua kelas', tabel(rows, [['Kelas', x => esc(x.nama_kelas)], ['Tutor', x => esc(x.pengajar?.pengguna?.nama_lengkap)], ['Kategori', x => esc(x.kategori?.nama_kategori)],
+    ['Status', x => lencana(x.status_kelas)], ['Materi', x => x.rincian_materi_count], ['Opsi aktif', x => x.opsi_aktif_count]],
+    x => [['Kelola', () => kelola(x.id_kelas)], x.status_kelas === 'dipublikasikan' ? ['Arsipkan', () => jalankan('Arsipkan kelas?', () => patch(`/admin/kelas/${x.id_kelas}/status`, {status_kelas:'diarsipkan'}), muatUlang)]
+      : ['Terbitkan', () => jalankan('Terbitkan kelas?', () => patch(`/admin/kelas/${x.id_kelas}/status`, {status_kelas:'dipublikasikan'}), muatUlang)]]), buat));
+}},
+{id:'pembayaran', judul:'Pembayaran', render: async k => {
+  k.append(bagian('Menunggu verifikasi', tabel(await ambil('/admin/pembayaran'), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Metode', x => esc(x.metode_pembayaran)],
+    ['Jumlah', x => rupiah(x.jumlah_pembayaran)], ['Bukti', x => link(x.bukti_pembayaran)]],
+    x => [['Lunas', () => jalankan(`Terima pembayaran ${x.kode_pemesanan}?`, () => patch('/admin/pembayaran/' + x.id_pembayaran, {status:'lunas'}), muatUlang)],
+          ['Tolak', () => catat('Tolak pembayaran', 'Peserta akan diminta mengunggah ulang.', b => patch('/admin/pembayaran/' + x.id_pembayaran, {status:'ditolak', catatan_verifikasi:b.catatan_verifikasi}), 'catatan_verifikasi')]])));
+}},
+{id:'refund', judul:'Pembatalan dan refund', render: async k => {
+  k.append(bagian('Pengajuan pembatalan', tabel(await ambil('/admin/pembatalan'), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Alasan', x => esc(x.alasan_pembatalan)],
+    ['Rekening', x => esc(`${x.nama_bank_tujuan || ''} ${x.nomor_rekening_tujuan || ''}`)], ['Estimasi refund', x => rupiah(x.estimasi_refund)]],
+    x => [['Setujui', () => jalankan(`Setujui pembatalan? Refund ${rupiah(x.estimasi_refund)}.`, () => patch('/admin/pembatalan/' + x.id_pembatalan, {status:'disetujui'}), muatUlang)],
+          ['Tolak', () => catat('Tolak pembatalan', '', b => patch('/admin/pembatalan/' + x.id_pembatalan, {status:'ditolak', catatan_admin:b.catatan_admin}))]])));
+  for (const st of ['menunggu', 'diproses']) k.append(bagian('Refund ' + st, tabel(await ambil('/admin/refund', {status:st}), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)],
+    ['Jumlah', x => rupiah(x.jumlah_refund)], ['Sumber', x => esc(x.sumber === 'guru' ? 'tutor' : x.sumber)], ['Rekening', x => esc(`${x.nama_bank_tujuan || ''} ${x.nomor_rekening_tujuan || ''} a.n. ${x.nama_pemilik_rekening || ''}`)]],
+    x => [st === 'menunggu' ? ['Proses', () => jalankan('', () => api('/admin/refund/' + x.id_refund, {method:'POST', body:{status:'diproses'}}), muatUlang)] : null,
+          ['Selesai', () => formModal('Refund selesai', [{n:'status', t:'hidden', v:'selesai'}, {n:'bukti', l:'Bukti transfer', t:'file'}], b => api('/admin/refund/' + x.id_refund, {method:'POST', body:b}), muatUlang)]].filter(Boolean))));
+}},
+{id:'honor', judul:'Honor tutor', render: async k => {
+  for (const st of ['menunggu', 'diproses']) k.append(bagian('Honor ' + st, tabel(await ambil('/admin/honor', {status:st}), [['Tutor', x => esc(x.nama_guru)], ['Kelas', x => esc(x.nama_kelas)], ['Tanggal', x => esc(x.tanggal_kelas)],
+    ['Honor', x => rupiah(x.jumlah_honor)], ['Rekening', x => esc(`${x.nama_bank || ''} ${x.nomor_rekening || ''} a.n. ${x.nama_pemilik_rekening || ''}`)]],
+    x => [st === 'menunggu' ? ['Proses', () => jalankan('', () => api('/admin/honor/' + x.id_pembayaran_honor, {method:'POST', body:{status:'diproses'}}), muatUlang)] : null,
+          ['Dibayar', () => formModal('Honor dibayar', [{n:'status', t:'hidden', v:'dibayar'}, {n:'nomor_referensi', l:'Nomor referensi transfer'}, {n:'bukti', l:'Bukti transfer', t:'file'}],
+            b => api('/admin/honor/' + x.id_pembayaran_honor, {method:'POST', body:b}), muatUlang)]].filter(Boolean))));
+}},
+{id:'berhalangan', judul:'Berhalangan dan izin', render: async k => {
+  const guru = await guruAktif();
+  k.append(bagian('Tutor berhalangan', h('<p class="meta">Pratinjau dulu untuk memastikan pengganti bisa mengambil semua sesi. Penggantian bersifat semua-atau-tidak-sama-sekali.</p>'),
+    tabel(await ambil('/admin/berhalangan'), [['Tutor', x => esc(x.nama_pengaju)], ['Kelas', x => esc(x.nama_kelas)], ['Sesi', x => `${esc(x.tanggal_kelas)} ${esc(x.waktu_mulai.slice(0, 5))}`], ['Alasan', x => esc(x.alasan)], ['Bukti', x => link(x.bukti_pendukung)]],
+    x => [['Pratinjau', () => formModal('Pratinjau pengganti', [{n:'id_pengganti', l:'Tutor pengganti', t:'select', o:guru, r:true}, {n:'sampai', l:'Sampai tanggal (kosong = seterusnya)', t:'date'}],
+          b => api(`/admin/berhalangan/${x.id_pengajuan}/pratinjau`, {query:b}), r => modal(r.semua_bisa ? 'Semua sesi bisa diambil' : 'Ada sesi yang bermasalah',
+            tabel(r.data, [['Tanggal', s => esc(s.tanggal_kelas)], ['Jam', s => esc(s.waktu_mulai.slice(0, 5))], ['Bisa', s => s.bisa ? 'Ya' : 'Tidak'], ['Masalah', s => esc(s.masalah || (s.di_luar_ketersediaan ? 'Di luar jam ketersediaan (info)' : ''))]])))],
+          ['Ganti semua sesi', () => formModal('Ganti tutor semua sesi mendatang', [{n:'id_pengganti', l:'Tutor pengganti', t:'select', o:guru, r:true}, {n:'sampai', l:'Sampai tanggal (kosong = seterusnya)', t:'date'}, {n:'catatan', l:'Catatan', t:'textarea'}],
+            b => api(`/admin/berhalangan/${x.id_pengajuan}/ganti-semua`, {method:'POST', body:b}), r => { alert(r.message); muatUlang(); })],
+          ['Satu sesi', () => formModal('Selesaikan satu sesi', [{n:'jenis', l:'Jalur', t:'select', o:[['guru_pengganti', 'Tutor pengganti'], ['reschedule', 'Reschedule (isi ID sesi baru)'], ['batal', 'Batalkan sesi']], r:true},
+            {n:'id_pengganti', l:'Tutor pengganti (jalur pengganti)', t:'select', o:[['', '-'], ...guru]}, {n:'id_jadwal_baru', l:'ID sesi baru (jalur reschedule)', t:'number'}, {n:'catatan', l:'Catatan', t:'textarea'}],
+            b => api(`/admin/berhalangan/${x.id_pengajuan}/selesaikan`, {method:'POST', body:b}), r => { alert(r.message); muatUlang(); })]])));
+  k.append(bagian('Izin peserta', tabel(await ambil('/admin/izin'), [['Peserta', x => esc(x.nama_pengaju)], ['Kelas', x => esc(x.nama_kelas)], ['Sesi', x => esc(x.tanggal_kelas)], ['Alasan', x => esc(x.alasan)], ['Bukti', x => link(x.bukti_pendukung)]],
+    x => [['Setujui', () => jalankan('Setujui izin?', () => patch('/admin/izin/' + x.id_pengajuan, {status:'disetujui'}), muatUlang)],
+          ['Tolak', () => catat('Tolak izin', '', b => patch('/admin/izin/' + x.id_pengajuan, {status:'ditolak', catatan_admin:b.catatan_admin}))]])));
+}},
+{id:'laporan', judul:'Laporan', render: async k => {
+  const d = await ambil('/admin/laporan'), t = d.total;
+  k.append(h(`<div class="angka"><div>Pemasukan<b>${rupiah(t.pemasukan)}</b></div><div>Honor dibayar<b>${rupiah(t.honor_dibayar)}</b></div><div>Refund selesai<b>${rupiah(t.refund_selesai)}</b></div><div>Profit<b>${rupiah(t.profit)}</b></div></div>`));
+  // Satu baris per kelas: angka dari semua batch kelas itu dijumlahkan.
+  const kolom = ['peserta_aktif', 'pemasukan', 'honor_dibayar', 'refund_selesai', 'profit'], perKelas = {};
+  d.per_batch.forEach(b => {
+    const r = perKelas[b.id_kelas] ||= {nama_kelas:b.nama_kelas, ...Object.fromEntries(kolom.map(c => [c, 0]))};
+    kolom.forEach(c => r[c] += Number(b[c]) || 0);
+  });
+  k.append(bagian('Per kelas', tabel(Object.values(perKelas).sort((x, y) => x.nama_kelas.localeCompare(y.nama_kelas)), [['Kelas', r => esc(r.nama_kelas)], ['Peserta', r => r.peserta_aktif],
+    ['Pemasukan', r => rupiah(r.pemasukan)], ['Honor dibayar', r => rupiah(r.honor_dibayar)], ['Refund selesai', r => rupiah(r.refund_selesai)], ['Profit', r => rupiah(r.profit)]])));
+}},
+{id:'pengaturan', judul:'Pengaturan', render: async k => {
+  k.append(bagian('Kebijakan (refund, batas bayar, dll)', tabel(await ambil('/admin/pengaturan'), [['Kunci', x => esc(x.kunci)], ['Nilai', x => esc(x.nilai)], ['Keterangan', x => esc(x.deskripsi || '')]],
+    x => [['Ubah', () => formModal('Ubah ' + x.kunci, [{n:'nilai', l:'Nilai', t:x.kunci.startsWith('bayar_') ? 'text' : 'number', v:x.nilai, r:true}], b => api('/admin/pengaturan/' + x.kunci, {method:'PUT', body:b}), muatUlang)]])));
+}},
+{id:'ulasan', judul:'Ulasan', render: async k => {
+  k.append(bagian('Ulasan tampil', tabel(await ambil('/admin/ulasan'), [['Peserta', x => esc(x.nama_murid)], ['Kelas', x => esc(x.nama_kelas)], ['Nilai', x => '★ ' + x.nilai_ulasan], ['Komentar', x => esc(x.komentar || '')]],
+    x => [['Sembunyikan', () => jalankan('Sembunyikan ulasan ini?', () => patch('/admin/ulasan/' + x.id_ulasan, {status_ulasan:'disembunyikan'}), muatUlang)]])));
+}}];
+
+// Beberapa halaman digabung jadi satu menu; di dalamnya dipilih lewat tombol kecil.
+const dipilih = {};
+function gabung(id, judul, anak) {
+  return {id, judul, render: async k => {
+    const baris = h('<div class="tabbar" style="margin-top:0"></div>'), isi = h('<div></div>');
+    const buka = async idAnak => {
+      dipilih[id] = idAnak;
+      baris.querySelectorAll('button').forEach(b => b.classList.toggle('aktif', b.dataset.id === idAnak));
+      const kotak = h('<div></div>');
+      isi.replaceChildren(kotak);
+      try { await HALAMAN.find(x => x.id === idAnak).render(kotak); }
+      catch (e) { kotak.innerHTML = `<p class="kosong">${esc(pesanGalat(e))}</p>`; }
+    };
+    anak.forEach(([idAnak, label]) => { const b = h(`<button data-id="${idAnak}">${label}</button>`); b.onclick = () => buka(idAnak); baris.append(b); });
+    k.append(baris, isi);
+    await buka(dipilih[id] || anak[0][0]);
+  }};
+}
+const satu = id => HALAMAN.find(x => x.id === id);
+if (wajibPeran('admin')) { renderHeader('dash'); dashboard([
+  gabung('tutor', 'Tutor', [['guru', 'Daftar tutor'], ['ulasan', 'Ulasan']]),
+  gabung('kelas', 'Kelas', [['kelas', 'Kelas dan jadwal'], ['berhalangan', 'Berhalangan dan izin']]),
+  gabung('keuangan', 'Keuangan', [['pembayaran', 'Pembayaran'], ['refund', 'Pembatalan dan refund'], ['honor', 'Honor tutor']]),
+  satu('laporan'),
+]); }
+
+async function unduhCVGuru(id) {
+  try {
+    const response = await fetch(`${CONFIG.API}/admin/guru/${id}/cv`, {
+      headers: {
+        Accept: 'application/octet-stream',
+        Authorization: 'Bearer ' + sesi.token()
+      }
+    });
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || 'CV tidak dapat diunduh.');
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const cd = response.headers.get('Content-Disposition') || '';
+    a.href = url;
+    a.download = cd.match(/filename="?([^";]+)"?/i)?.[1] || `cv-guru-${id}`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function tinjauGuru(id) {
+  const d = await ambil('/admin/guru/' + id), p = d.profil, kotak = h('<div></div>');
+
+  kotak.append(h(`<div>
+    <div class="baris"><span>${esc(p.nama_lengkap)} · ${esc(p.email)}</span>${lencana(p.status_pengajar)}</div>
+    <p class="meta">${esc(p.kota || '')} · ${p.pengalaman_tahun ?? 0} th · ${esc(p.pendidikan || '')} · biaya diajukan ${p.biaya_yang_diajukan ? rupiah(p.biaya_yang_diajukan) : '-'}</p>
+    <p class="meta">Rekening: ${esc(`${p.nama_bank || ''} ${p.nomor_rekening || ''} a.n. ${p.nama_pemilik_rekening || ''}`)}</p>
+    <p style="margin:8px 0">${esc(p.biografi || '')}</p>
+  </div>`));
+
+  const tombolCV = h(`<button class="btn garis kecil" type="button">${p.cv_tersedia ? 'Unduh CV tutor' : 'CV belum tersedia'}</button>`);
+  tombolCV.disabled = !p.cv_tersedia;
+  tombolCV.onclick = () => unduhCVGuru(id);
+  kotak.append(tombolCV);
+
+  kotak.append(tabel(d.keahlian, [['Kategori', x => esc(x.nama_kategori)], ['Sertifikat', x => esc(x.nama_sertifikat) + '<br>' + link(x.file_sertifikat_url)], ['Berlaku', x => esc(x.masa_berlaku || 'seumur hidup')], ['Status', x => lencana(x.status_verifikasi)]],
+    x => [['Verifikasi', () => jalankan('Verifikasi keahlian ini?', () => patch('/admin/keahlian/' + x.id_keahlian, {status_verifikasi:'terverifikasi'}), () => { tutupModal(); tinjauGuru(id); })],
+          ['Tolak', () => catat('Tolak keahlian', '', b => patch('/admin/keahlian/' + x.id_keahlian, {status_verifikasi:'ditolak', catatan_admin:b.catatan_admin}))]]));
+
+  const bar = h('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px"></div>');
+  [['Aktifkan', 'aktif'], ['Minta revisi', 'revisi'], ['Tolak', 'ditolak'], ['Nonaktifkan', 'nonaktif']].forEach(([t, s]) => {
+    const b = h(`<button class="btn kecil ${s === 'aktif' ? '' : 'garis'}">${t}</button>`);
+    b.onclick = () => catat(t + ' tutor', 'Tutor menerima notifikasi beserta catatan.', c => patch(`/admin/guru/${id}/status`, {status_pengajar:s, catatan_admin:c.catatan_admin}));
+    bar.append(b);
+  });
+
+  kotak.append(bar);
+  modal('Tinjau tutor', kotak);
+}
+async function kelola(id) {
+  const d = await ambil('/admin/kelas/' + id), panel = document.querySelector('#panel'), kotak = document.createElement('div');
+  const kembali = h('<button class="btn garis kecil">← Semua kelas</button>'); kembali.onclick = muatUlang; kotak.append(kembali, h(`<h2 style="margin:12px 0">${esc(d.kelas.nama_kelas)} ${lencana(d.kelas.status_kelas)}</h2>`));
+  const tbh = (teks, fn) => { const b = h(`<button class="btn kecil">${teks}</button>`); b.onclick = fn; return b; };
+  const ulang = () => { tutupModal(); kelola(id); };
+
+  kotak.append(bagian('Materi per pertemuan', tabel(d.materi, [['#', x => x.urutan_pertemuan], ['Topik', x => esc(x.topik)], ['Produk', x => esc(x.produk_praktik || '')], ['Menit', x => x.durasi_menit]],
+    x => [['Hapus', () => jalankan('Hapus materi?', () => api('/admin/materi/' + x.id_materi, {method:'DELETE'}), ulang)]]),
+    tbh('+ Materi', () => formModal('Tambah materi', [{n:'urutan_pertemuan', l:'Pertemuan ke-', t:'number', v:d.materi.length + 1, r:true}, {n:'topik', l:'Topik', r:true}, {n:'produk_praktik', l:'Produk yang dibuat'},
+      {n:'alat_bahan', l:'Alat dan bahan', t:'textarea'}, {n:'durasi_menit', l:'Durasi (menit)', t:'number', v:120, r:true}], b => api(`/admin/kelas/${id}/materi`, {method:'POST', body:b}), ulang))));
+
+  const opsi = bagian('Opsi kelas dan harga', tabel(d.opsi, [['Tipe', x => esc(x.tipe_kelas)], ['Harga paket', x => rupiah(x.harga_paket)], ['Honor/pertemuan', x => rupiah(x.honor_per_pertemuan)], ['Kuota', x => `${x.kuota_minimum}–${x.kuota_maksimal}`],
+    ['Markup min/maks', x => x.markup_kuota_min_persen != null ? `${x.markup_kuota_min_persen}% / ${x.markup_kuota_maks_persen}%` : '-'], ['Margin', x => x.rugi_di_kuota_min ? '<span class="lencana bahaya">rugi di kuota min</span>' : '<span class="lencana ok">aman</span>']],
+    x => [['+ Batch', () => formModal('Buat batch', [{n:'nama_batch', l:'Nama batch', r:true}, {n:'batas_pendaftaran', l:'Batas pendaftaran', t:'date', r:true}], b => api(`/admin/opsi/${x.id_opsi}/batch`, {method:'POST', body:b}), ulang)],
+          ['Hapus', () => jalankan('Hapus opsi?', () => api('/admin/opsi/' + x.id_opsi, {method:'DELETE'}), ulang)]]),
+    tbh('+ Opsi', () => formModal('Tambah opsi kelas', [{n:'tipe_kelas', l:'Tipe', t:'select', o:[['kelompok', 'Kelompok'], ['individu', 'Private (kuota 1)']], r:true}, {n:'harga_paket', l:'Harga paket (Rp)', t:'number', r:true},
+      {n:'honor_per_pertemuan', l:'Honor tutor per pertemuan (Rp)', t:'number', r:true}, {n:'kuota_minimum', l:'Kuota minimum', t:'number', v:1, r:true}, {n:'kuota_maksimal', l:'Kuota maksimal', t:'number', v:5, r:true}],
+      b => api(`/admin/kelas/${id}/opsi`, {method:'POST', body:b}), ulang)));
+  kotak.append(opsi);
+
+  kotak.append(bagian('Batch', tabel(d.batch, [['Batch', x => esc(x.nama_batch)], ['Status', x => lencana(x.status_batch)], ['Mulai', x => esc(x.tanggal_mulai || '-')], ['Kursi', x => `${x.kursi_terpakai ?? '-'} / ${x.kuota_maksimal ?? '-'}`]],
+    x => [['Detail', () => detailBatch(x.id_batch)],
+          ['Atur jadwal', () => formModal('Atur jadwal otomatis', [{n:'mulai', l:'Pertemuan 1 pada tanggal', t:'date', r:true}, {n:'jam', l:'Jam mulai', t:'time', v:'09:00', r:true}, {n:'interval', l:'Jarak antar pertemuan (hari)', t:'number', v:7, r:true}],
+            b => api(`/admin/batch/${x.id_batch}/jadwal`, {method:'POST', body:{jadwal:d.materi.map((m, i) => ({id_materi:m.id_materi, tanggal_kelas:new Date(new Date(b.mulai).getTime() + i * Number(b.interval) * 864e5).toISOString().slice(0, 10), waktu_mulai:b.jam}))}}),
+            r => alert(r.message), `Membuat ${d.materi.length} sesi, satu per materi, berurutan.`)],
+          ['Batalkan', () => formModal('Batalkan batch', [{n:'alasan', l:'Alasan', t:'textarea', r:true}, {n:'sumber', l:'Penyebab', t:'select', o:[['guru', 'Tutor (refund proporsional)'], ['sistem', 'Sistem (refund penuh)']], r:true}],
+            b => api(`/admin/batch/${x.id_batch}/batalkan`, {method:'POST', body:b}), r => { alert(r.message); ulang(); })]])));
+  panel.innerHTML = ''; panel.append(kotak);
+}
+async function detailBatch(id) {
+  const d = await ambil('/admin/batch/' + id), kotak = h('<div></div>');
+  kotak.append(tabel(d.jadwal, [['#', x => x.urutan_pertemuan], ['Topik', x => esc(x.topik)], ['Tanggal', x => esc(x.tanggal_kelas)], ['Jam', x => esc(x.waktu_mulai.slice(0, 5))], ['Tutor', x => esc(x.nama_pengajar)], ['Status', x => lencana(x.status_jadwal)]],
+    x => x.status_jadwal === 'terjadwal' ? [['Ubah', () => formModal('Ubah jadwal', [{n:'tanggal_kelas', l:'Tanggal', t:'date', v:x.tanggal_kelas, r:true}, {n:'waktu_mulai', l:'Jam', t:'time', v:x.waktu_mulai.slice(0, 5), r:true}],
+      b => api('/admin/jadwal/' + x.id_jadwal, {method:'PUT', body:b}), () => detailBatch(id), 'Peserta dan tutor diberi tahu.')]] : []));
+  kotak.append(h('<h2 style="margin-top:14px;font-size:15px">Pemesanan</h2>'), tabel(d.pemesanan, [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Status', x => lencana(x.status_pemesanan)]]));
+  modal('Detail batch', kotak);
+}
+</script></body></html>

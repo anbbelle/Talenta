@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tutor · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css"></head>
+<body>
+<div id="atas"></div>
+<main class="wadah" id="isi" style="padding-bottom:64px"></main>
+<script src="js/app.js"></script>
+<script>
+renderHeader('guru');
+const id = new URLSearchParams(location.search).get('id');
+const avatar = g => `<div class="avatar">${g.foto_profil ? `<img class="foto" src="${esc(berkas(g.foto_profil))}" alt="">` : '<img src="assets/logo.svg" alt="">'}</div>`;
+const bintang = g => g.rating_rata_rata ? `★ ${Number(g.rating_rata_rata).toFixed(1)} (${g.jumlah_ulasan})` : 'Belum ada ulasan';
+id ? detail() : daftar();
+
+async function daftar() {
+  $('#isi').innerHTML = `<div class="hero" style="margin:0 -20px;padding:40px 20px"><h1 style="font-size:32px">Kenali <em>tutor kami</em></h1>
+    <p>Semua tutor sudah diverifikasi admin. Lihat sertifikasi dan kelas yang mereka ajarkan.</p>
+    <form class="cari" id="fCari"><input id="q" placeholder="Cari nama tutor..."><button class="btn">Cari</button></form>
+    <p style="margin-top:12px"><select class="isian" id="kat" style="max-width:220px"><option value="">Semua keahlian</option></select></p></div>
+    <div class="grid" id="grid" style="margin-top:24px"></div>`;
+  api('/kategori').then(r => r.data.forEach(k => $('#kat').insertAdjacentHTML('beforeend', `<option value="${k.id_kategori}">${esc(k.nama_kategori)}</option>`)));
+  const muat = async () => {
+    $('#grid').innerHTML = '<div class="kerangka"></div>'.repeat(3);
+    try {
+      const r = await api('/pengajar', {query: {q: $('#q').value.trim(), kategori: $('#kat').value}});
+      $('#grid').innerHTML = r.data.length ? r.data.map(g => `<a class="kartu guru" href="pengajar.html?id=${g.id_pengajar}">${avatar(g)}
+        <div><h3>${esc(g.nama_lengkap)}</h3><p class="meta">${esc(g.kota || '')} · ${g.pengalaman_tahun ?? 0} th pengalaman</p><p class="meta">${bintang(g)}</p></div></a>`).join('')
+        : '<p class="kosong">Belum ada tutor yang cocok.</p>';
+    } catch (e) { $('#grid').innerHTML = `<p class="kosong">${esc(pesanGalat(e))}</p>`; }
+  };
+  $('#fCari').onsubmit = e => { e.preventDefault(); muat(); };
+  $('#kat').onchange = muat; muat();
+}
+
+async function detail() {
+  $('#isi').innerHTML = '<div class="kerangka" style="margin-top:32px"></div>';
+  try {
+    const {data: d} = await api('/pengajar/' + id), g = d.guru;
+    $('#isi').innerHTML = `<a href="pengajar.html" class="meta" style="display:block;margin-top:24px">← Semua tutor</a>
+      <section class="profil">${avatar(g)}<div><h1>${esc(g.nama_lengkap)}</h1>
+        <div class="info">${g.kota ? `<span class="pil">${esc(g.kota)}</span>` : ''}<span class="pil">${g.pengalaman_tahun ?? 0} tahun pengalaman</span><span class="pil ${g.rating_rata_rata ? 'bintang' : ''}">${bintang(g)}</span></div></div></section>
+      <div class="dua"><div>
+        <div class="panel"><h2>Tentang</h2><p>${esc(g.biografi || 'Belum ada biografi.')}</p>${g.pendidikan ? `<p class="meta" style="margin-top:8px">Pendidikan: ${esc(g.pendidikan)}</p>` : ''}</div>
+        <div class="panel"><h2>Kelas yang diajar</h2>${d.kelas.length ? d.kelas.map(k => `<a class="baris" href="kelas.html?slug=${encodeURIComponent(k.slug)}">
+          <div><b>${esc(k.nama_kelas)}</b><br><span class="meta">${esc(k.nama_kategori)} · ${LEVEL[k.level]} · ${esc(k.kota || 'Online')}</span></div>
+          <span class="harga">${k.harga_mulai ? rupiah(k.harga_mulai) : ''}</span></a>`).join('') : '<p class="meta">Belum ada kelas yang diterbitkan.</p>'}</div>
+      </div><div><div class="panel"><h2>Sertifikasi</h2>${d.keahlian.length ? d.keahlian.map(k => `<div class="baris"><div><b>${esc(k.nama_sertifikat)}</b><br><span class="meta">${esc(k.lembaga_penerbit || '')}</span></div>${lencana2(k.nama_kategori)}</div>`).join('') : '<p class="meta">Belum ada sertifikasi.</p>'}</div></div></div>`;
+  } catch (e) { $('#isi').innerHTML = `<p class="kosong">${esc(e.status === 404 ? 'Tutor tidak ditemukan.' : pesanGalat(e))}</p>`; }
+}
+const lencana2 = t => `<span class="lencana">${esc(t)}</span>`;
+</script></body></html>

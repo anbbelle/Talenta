@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Favorit · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css"></head>
+<body>
+<div id="atas"></div>
+<main class="wadah" id="isi" style="padding-top:32px;padding-bottom:64px"></main>
+<script src="js/app.js"></script>
+<script>
+renderHeader('favorit');
+const p = sesi.pengguna();
+if (!p) location.href = 'masuk.html';
+else if (p.peran !== 'murid') $('#isi').innerHTML = '<p class="kosong">Favorit hanya untuk akun peserta.</p>';
+else muat();
+
+async function muat() {
+  try {
+    const {data} = await api('/favorit');
+    $('#isi').innerHTML = '<h1 style="font-size:24px;margin-bottom:16px">Kelas favorit</h1>' + (data.length
+      ? `<div class="grid" style="padding-bottom:0">${data.map(k => `<a class="kartu" href="kelas.html?slug=${encodeURIComponent(k.slug)}"><div class="isi">
+          <span class="lencana">${esc(k.nama_kategori)}</span>
+          <h3 style="margin-top:8px">${esc(k.nama_kelas)}</h3>
+          <p class="meta">${LEVEL[k.level] || ''} · ${esc(k.kota || 'Online')}</p>
+          <div class="bawah"><span class="meta">Mulai dari</span><span class="harga">${k.harga_mulai ? rupiah(k.harga_mulai) : '-'}</span></div></div></a>`).join('')}</div>`
+      : '<p class="kosong">Belum ada kelas favorit. <a href="index.html"><b>Cari kelas</b></a></p>');
+  } catch (e) { $('#isi').innerHTML = `<p class="kosong">${esc(e.status === 404 ? 'Fitur favorit belum aktif di server (rute /favorit tidak ditemukan).' : pesanGalat(e))}</p>`; }
+}
+</script></body></html>

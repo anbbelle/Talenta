@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pesanan Saya · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css">
+<style>
+.instruksi{background:var(--latar);border-radius:12px;padding:12px 14px;margin-top:10px}
+.instruksi .baris:last-of-type{border-bottom:0}
+.qris{display:block;width:220px;max-width:100%;margin:10px auto;border:1px solid var(--garis);border-radius:12px;background:#fff}
+.nominal{text-align:center;font-weight:700;font-size:20px;color:var(--ungu)}
+.struk h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.struk .total{font-weight:700;font-size:15px;border-bottom:0;border-top:1.5px solid var(--teks);margin-top:4px;padding-top:10px}
+.struk .sub{font-size:12px;color:var(--redup);margin:12px 0 2px;text-transform:uppercase;letter-spacing:.04em}
+@media print{
+  body *{visibility:hidden}
+  #struk,#struk *{visibility:visible}
+  #struk{position:absolute;left:0;top:0;width:100%;border:0}
+  .tanpa-cetak{display:none!important}
+}
+</style></head>
+<body>
+<div id="atas"></div>
+<main class="wadah" id="isi" style="padding-top:32px;padding-bottom:64px"></main>
+<script src="js/app.js"></script>
+<script>
+renderHeader('pesanan');
+const id = new URLSearchParams(location.search).get('id');
+const STATUS = {menunggu_pembayaran:'Menunggu pembayaran', aktif:'Aktif', selesai:'Selesai', dibatalkan:'Dibatalkan', kedaluwarsa:'Kedaluwarsa'};
+const lencana = s => `<span class="lencana ${s==='aktif'||s==='selesai'?'ok':(s==='dibatalkan'||s==='kedaluwarsa'?'bahaya':'')}">${STATUS[s] || s}</span>`;
+const tgl = t => t ? String(t).slice(0, 10) : '-';
+const wkt = t => t ? String(t).slice(0, 16).replace('T', ' ') : '-';
+const TIPE = {individu: 'Private', kelompok: 'Kelompok'};
+const METODE = {qris: 'QRIS', transfer_bank: 'Transfer bank'};
+let INFO = null;   // rekening & QRIS tujuan, diatur admin (Pengaturan)
+
+// Struk / rincian pembayaran: bisa dicetak (tombol Cetak) atau disimpan sebagai PDF lewat dialog cetak browser.
+function struk(d, pm) {
+  const total = Number(pm.total_harga), dibayar = Number(pm.total_dibayar || 0), sisa = Math.max(total - dibayar, 0);
+  const bayar = d.pembayaran.map(x => `<div class="baris"><span>${wkt(x.tanggal_pembayaran)} · ${METODE[x.metode_pembayaran] || esc(x.metode_pembayaran)}${x.nama_bank_pengirim ? ' (' + esc(x.nama_bank_pengirim) + ')' : ''}<br>
+      <span class="meta">${esc(x.status_pembayaran.replace(/_/g, ' '))}${x.tanggal_verifikasi ? ' · diverifikasi ' + wkt(x.tanggal_verifikasi) : ''}</span></span><b>${rupiah(x.jumlah_pembayaran)}</b></div>`).join('')
+    || '<p class="meta">Belum ada pembayaran.</p>';
+  return `<div class="panel struk" id="struk"><h2>Rincian pembayaran <button class="btn garis kecil tanpa-cetak" type="button" onclick="window.print()">Cetak struk</button></h2>
+    <div class="baris"><span>Kode pemesanan</span><b>${esc(pm.kode_pemesanan)}</b></div>
+    <div class="baris"><span>Tanggal pemesanan</span><span>${wkt(pm.tanggal_pemesanan)}</span></div>
+    <div class="baris"><span>Status</span>${lencana(pm.status_pemesanan)}</div>
+    <div class="sub">Pesanan</div>
+    <div class="baris"><span>Kelas</span><b style="text-align:right">${esc(pm.nama_kelas)}</b></div>
+    <div class="baris"><span>Batch</span><span>${esc(pm.nama_batch)}${String(pm.nama_batch).toLowerCase().includes((TIPE[pm.tipe_kelas] || '').toLowerCase()) ? '' : ' · ' + (TIPE[pm.tipe_kelas] || esc(pm.tipe_kelas))}</span></div>
+    <div class="baris"><span>Harga paket × peserta</span><span>${rupiah(pm.harga_satuan)} × ${pm.jumlah_peserta}</span></div>
+    <div class="baris total"><span>Total tagihan</span><span>${rupiah(total)}</span></div>
+    <div class="sub">Pembayaran</div>${bayar}
+    <div class="baris"><span>Sudah dibayar (lunas)</span><b>${rupiah(dibayar)}</b></div>
+    ${pm.status_pemesanan === 'menunggu_pembayaran' ? `<div class="baris"><span>Sisa tagihan</span><b>${rupiah(sisa)}</b></div>` : ''}
+  </div>`;
+}
+
+// Petunjuk bayar sesuai metode yang dipilih: nomor rekening (transfer) atau gambar QRIS.
+function instruksi(metode, pm) {
+  if (!INFO) return '<div class="instruksi"><p class="meta">Info pembayaran belum tersedia. Hubungi admin.</p></div>';
+  const nominal = `<div class="baris"><span>Nominal</span><b>${rupiah(pm.total_harga)}</b></div>`;
+  if (metode === 'qris') {
+    const qr = INFO.qris_gambar || 'assets/qris.png';
+    return qr
+      ? `<div class="instruksi"><p class="meta">Scan QRIS ini, masukkan nominal persis seperti di bawah, lalu unggah bukti pembayaran.</p>
+          <img class="qris" src="${esc(qr)}" alt="QRIS pembayaran"><div class="nominal">${rupiah(pm.total_harga)}</div></div>`
+      : '<div class="instruksi"><p class="meta">Gambar QRIS belum diatur admin.</p></div>';
+  }
+  return `<div class="instruksi"><p class="meta">Transfer sesuai nominal ke rekening berikut, lalu unggah bukti transfer.</p>
+    <div class="baris"><span>Bank</span><b>${esc(INFO.bank || '-')}</b></div>
+    <div class="baris"><span>No. rekening</span><span><b id="norek">${esc(INFO.nomor_rekening || '-')}</b> <button type="button" class="btn garis kecil" id="salin">Salin</button></span></div>
+    <div class="baris"><span>Atas nama</span><b>${esc(INFO.atas_nama || '-')}</b></div>${nominal}</div>`;
+}
+if (!sesi.pengguna()) location.href = 'masuk.html';
+else id ? detail() : daftar();
+
+async function daftar() {
+  try {
+    const {data} = await api('/pemesanan');
+    $('#isi').innerHTML = '<h1 style="font-size:24px;margin-bottom:16px">Pesanan saya</h1>' + (data.length ? data.map(p => `
+      <a class="panel" style="display:block" href="pesanan.html?id=${p.id_pemesanan}">
+        <div class="baris"><b>${esc(p.nama_kelas)}</b>${lencana(p.status_pemesanan)}</div>
+        <div class="baris"><span class="meta">${esc(p.nama_batch)} · ${esc(p.kode_pemesanan)} · ${p.jumlah_peserta} peserta</span><span class="harga">${rupiah(p.total_harga)}</span></div></a>`).join('')
+      : '<p class="kosong">Belum ada pesanan. <a href="index.html"><b>Cari kelas</b></a></p>');
+  } catch (e) { $('#isi').innerHTML = `<p class="kosong">${esc(pesanGalat(e))}</p>`; }
+}
+
+async function detail() {
+  try {
+    const {data: d} = await api('/pemesanan/' + id), pm = d.pemesanan;
+    const hidup = d.pembayaran.find(x => x.status_pembayaran === 'menunggu_verifikasi' || x.status_pembayaran === 'lunas');
+    INFO = (pm.status_pemesanan === 'menunggu_pembayaran' && !hidup) ? await api('/info-pembayaran').then(r => r.data).catch(() => null) : null;
+    const sesiTerjadwal = [...new Map(d.tracker.filter(t => t.status_jadwal === 'terjadwal').map(t => [t.id_jadwal, t])).values()];
+    const peserta = [...new Set(d.tracker.map(t => t.nama_peserta))];
+    $('#isi').innerHTML = `<a href="pesanan.html" class="meta">← Semua pesanan</a>
+      <h1 style="font-size:24px;margin:8px 0">${esc(pm.nama_kelas)} ${lencana(pm.status_pemesanan)}</h1>
+      <p class="meta">${esc(pm.nama_batch)} · ${esc(pm.kode_pemesanan)} · Total ${rupiah(pm.total_harga)} · Dibayar ${rupiah(pm.total_dibayar)}</p>
+      <div class="dua"><div>
+        ${struk(d, pm)}
+        <div class="panel"><h2>Tracker kelas</h2>${d.tracker.length ? peserta.map(nm => `<p style="margin:8px 0 4px"><b>${esc(nm)}</b></p>
+          <table class="tabel"><tr><th>#</th><th>Topik</th><th>Tanggal</th><th>Hadir</th><th>Nilai</th></tr>${d.tracker.filter(t => t.nama_peserta === nm).map(t => `<tr><td>${t.urutan_pertemuan}</td><td>${esc(t.topik)}</td><td>${tgl(t.tanggal_kelas)}</td><td>${esc(t.status_kehadiran || '-')}</td><td>${t.nilai ?? '-'}</td></tr>`).join('')}</table>`).join('') : '<p class="meta">Jadwal belum tersedia.</p>'}</div>
+        ${pm.status_pemesanan === 'aktif' && sesiTerjadwal.length ? `<div class="panel"><h2>Ajukan izin tidak hadir</h2><form id="fIzin">
+          <select class="isian" name="id_jadwal">${sesiTerjadwal.map(t => `<option value="${t.id_jadwal}">${tgl(t.tanggal_kelas)} · ${esc(t.topik)}</option>`).join('')}</select>
+          <label>Alasan</label><textarea class="isian" name="alasan" required></textarea><div class="galat" id="gIzin"></div><div class="sukses" id="sIzin"></div>
+          <div class="bayang"><button class="btn kecil">Kirim ke admin</button></div></form></div>` : ''}
+        ${pm.status_pemesanan === 'selesai' && !d.sudah_diulas ? `<div class="panel"><h2>Beri ulasan</h2><form id="fUlas">
+          <select class="isian" name="nilai_ulasan"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select>
+          <label>Komentar</label><textarea class="isian" name="komentar"></textarea><div class="galat" id="gUlas"></div>
+          <div class="bayang"><button class="btn kecil">Kirim ulasan</button></div></form></div>` : ''}
+      </div><div>
+        <div class="panel"><h2>Pembayaran</h2>${d.pembayaran.map(x => `<div class="baris"><span>${x.metode_pembayaran === 'qris' ? 'QRIS' : 'Transfer'} · ${rupiah(x.jumlah_pembayaran)}</span><span class="lencana ${x.status_pembayaran === 'lunas' ? 'ok' : (x.status_pembayaran === 'ditolak' ? 'bahaya' : '')}">${esc(x.status_pembayaran.replace('_', ' '))}</span></div>${x.catatan_verifikasi ? `<p class="meta">${esc(x.catatan_verifikasi)}</p>` : ''}`).join('') || '<p class="meta">Belum ada pembayaran.</p>'}
+          ${pm.status_pemesanan === 'menunggu_pembayaran' && !hidup ? `<p class="meta" style="margin-top:8px">Bayar sebelum ${esc(String(pm.batas_waktu_pembayaran).slice(0, 16))}</p>
+          <form id="fBayar"><label>Metode</label><select class="isian" name="metode_pembayaran" id="metode"><option value="transfer_bank">Transfer bank</option><option value="qris">QRIS</option></select><div id="instruksi"></div>
+          <label>Bank / e-wallet pengirim</label><input class="isian" name="nama_bank_pengirim" placeholder="Contoh: BCA, BRI, GoPay, DANA" required><label>Bukti pembayaran</label><input class="isian" type="file" name="bukti" accept="image/*,.pdf" required>
+          <div class="galat" id="gBayar"></div><div class="bayang"><button class="btn blok">Kirim bukti</button></div></form>` : ''}</div>
+        ${d.pembatalan ? `<div class="panel"><h2>Pembatalan</h2><div class="baris"><span>Status</span><b>${esc(d.pembatalan.status_pembatalan)}</b></div>${d.pembatalan.jumlah_refund ? `<div class="baris"><span>Refund</span><b>${rupiah(d.pembatalan.jumlah_refund)} (${esc(d.pembatalan.status_refund)})</b></div>` : ''}</div>`
+        : (['menunggu_pembayaran', 'aktif'].includes(pm.status_pemesanan) ? `<div class="panel"><h2>Batalkan pemesanan</h2><form id="fBatal">
+          <label>Alasan</label><textarea class="isian" name="alasan_pembatalan" required></textarea>
+          ${pm.status_pemesanan === 'aktif' ? '<label>Bank tujuan refund</label><input class="isian" name="nama_bank_tujuan"><label>Nomor rekening</label><input class="isian" name="nomor_rekening_tujuan"><label>Nama pemilik rekening</label><input class="isian" name="nama_pemilik_rekening">' : ''}
+          <p class="meta" id="estimasi" style="margin-top:8px"></p><div class="galat" id="gBatal"></div><div class="sukses" id="sBatal"></div>
+          <div class="bayang"><button class="btn garis kecil">Ajukan pembatalan</button></div></form></div>` : '')}
+      </div></div>`;
+    pasang(pm);
+  } catch (e) { $('#isi').innerHTML = `<p class="kosong">${esc(pesanGalat(e))}</p>`; }
+}
+
+function kirim(form, path, galat, sukses, setelah) {
+  form.onsubmit = async e => {
+    e.preventDefault(); $(galat).textContent = ''; const t = $('button', form); t.disabled = true;
+    try {
+      const body = form.querySelector('[type=file]') ? new FormData(form) : Object.fromEntries(new FormData(form));
+      const r = await api(path, {method:'POST', body});
+      if (sukses) $(sukses).textContent = r.message;
+      if (setelah) setelah();
+    } catch (er) { $(galat).textContent = pesanGalat(er); t.disabled = false; }
+  };
+}
+function pasang(pm) {
+  const f = s => document.querySelector(s);
+  if (f('#fBayar')) {
+    kirim(f('#fBayar'), `/pemesanan/${id}/bayar`, '#gBayar', null, detail);
+    const tampil = () => {
+      f('#instruksi').innerHTML = instruksi(f('#metode').value, pm);
+      const salin = f('#salin');
+      if (salin) salin.onclick = () => navigator.clipboard?.writeText(INFO.nomor_rekening).then(() => salin.textContent = 'Tersalin').catch(() => {});
+    };
+    f('#metode').onchange = tampil; tampil();
+  }
+  if (f('#fUlas')) kirim(f('#fUlas'), `/pemesanan/${id}/ulasan`, '#gUlas', null, detail);
+  if (f('#fIzin')) kirim(f('#fIzin'), `/pemesanan/${id}/izin`, '#gIzin', '#sIzin');
+  if (f('#fBatal')) {
+    kirim(f('#fBatal'), `/pemesanan/${id}/batal`, '#gBatal', '#sBatal', () => setTimeout(detail, 1200));
+    if (pm.status_pemesanan === 'aktif') api(`/pemesanan/${id}/estimasi-refund`).then(r =>
+      f('#estimasi').textContent = 'Perkiraan refund jika dibatalkan hari ini: ' + rupiah(r.data.estimasi_refund)).catch(() => {});
+  }
+}
+</script></body></html>

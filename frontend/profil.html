@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profil · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css"></head>
+<body>
+<div id="atas"></div>
+<main class="wadah" style="padding-top:32px;padding-bottom:64px">
+  <div id="isi" style="max-width:520px;margin:0 auto"></div>
+</main>
+<script src="js/app.js"></script>
+<script>
+renderHeader('profil');
+const FORMAT_TELEPON = /^\+?[0-9][0-9\s\-]{7,18}[0-9]$/;
+const p0 = sesi.pengguna();
+if (!p0) location.href = 'masuk.html';
+else if (p0.peran === 'pengajar') location.href = 'dashboard-guru.html#profil';
+else muat();
+
+async function muat() {
+  let p = p0;
+  try { p = (await api('/saya')).pengguna; sesi.simpan(sesi.token(), {...p0, ...p}); }
+  catch (e) { if (e.status === 401) { sesi.hapus(); location.href = 'masuk.html'; return; } }
+
+  $('#isi').innerHTML = `<div class="profil" style="margin-top:0">
+      <div class="avatar" style="font-size:32px;font-weight:700;color:#fff">${esc((p.nama_lengkap || '?').trim().charAt(0).toUpperCase())}</div>
+      <div><h1 style="font-size:22px">${esc(p.nama_lengkap)}</h1>
+        <div class="info"><span class="pil">${esc(p.email)}</span><span class="pil">${p.peran === 'admin' ? 'Admin' : 'Peserta'}</span></div></div></div>
+    <div class="panel" style="margin-top:16px"><h2>Data akun</h2>
+      <form id="f" novalidate>
+        <label for="nama">Nama lengkap</label>
+        <input class="isian" id="nama" maxlength="150" required value="${esc(p.nama_lengkap)}">
+        <label for="email">Email</label>
+        <input class="isian" id="email" readonly value="${esc(p.email)}">
+        <label for="telp">Nomor telepon</label>
+        <input class="isian" id="telp" type="tel" inputmode="tel" maxlength="30" required placeholder="Contoh: 081234567890" value="${esc(p.nomor_telepon || '')}">
+        <div class="galat" id="galat"></div><div class="sukses" id="sukses"></div>
+        <div class="bayang"><button class="btn blok" id="simpan">Simpan perubahan</button></div>
+      </form></div>
+    ${p.peran !== 'murid' ? '' : `<div class="panel"><h2>Pintasan</h2>
+      <a class="baris" href="pesanan.html"><b>Pesanan saya</b><span class="meta">Lihat dan bayar pesanan</span></a>
+      <a class="baris" href="favorit.html"><b>Kelas favorit</b><span class="meta">Kelas yang Anda simpan</span></a></div>`}`;
+
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const galat = $('#galat'), sukses = $('#sukses'), tombol = $('#simpan');
+    galat.textContent = ''; sukses.textContent = '';
+    const nama = $('#nama').value.trim(), telp = $('#telp').value.trim();
+    if (!nama) { galat.textContent = 'Nama lengkap wajib diisi.'; return; }
+    if (!telp) { galat.textContent = 'Nomor telepon wajib diisi.'; return; }
+    if (!FORMAT_TELEPON.test(telp)) { galat.textContent = 'Nomor telepon tidak valid. Contoh: 081234567890.'; return; }
+    tombol.disabled = true;
+    try {
+      const r = await api('/saya', {method: 'PUT', body: {nama_lengkap: nama, nomor_telepon: telp}});
+      sesi.simpan(sesi.token(), {...sesi.pengguna(), ...r.pengguna});
+      sukses.textContent = 'Profil diperbarui.';
+      renderHeader('profil');
+    } catch (er) {
+      galat.textContent = er.status === 404 || er.status === 405
+        ? 'Server belum punya rute ubah profil. Perbarui routes/api.php dan AuthController.php dari zip.'
+        : pesanGalat(er);
+    }
+    tombol.disabled = false;
+  };
+}
+</script></body></html>

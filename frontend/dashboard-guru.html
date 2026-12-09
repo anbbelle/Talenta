@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard Tutor · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css"></head>
+<body>
+<div id="atas"></div>
+<main class="wadah" style="padding-bottom:64px"><h1 id="judulHalaman" style="font-size:26px;margin:28px 0 20px">Kelas saya</h1>
+<div id="panel"></div></main>
+<script src="js/app.js"></script><script src="js/dash.js"></script>
+<script>
+if (wajibPeran('pengajar')) { renderHeader('dash'); dashboard([
+{id:'kelas', judul:'Kelas saya', render: async k => {
+  const rows = await ambil('/guru/kelas'), kat = (await ambil('/kategori')).map(x => [x.id_kategori, x.nama_kategori]);
+  const buat = h('<button class="btn kecil">+ Buat kelas (draf)</button>');
+  buat.onclick = () => formModal('Buat kelas', [{n:'id_kategori', l:'Kategori', t:'select', o:kat, r:true}, {n:'nama_kelas', l:'Nama kelas', r:true},
+    {n:'level', l:'Level', t:'select', o:[['dasar', 'Dasar'], ['menengah', 'Menengah'], ['lanjutan', 'Lanjutan']], r:true},
+    {n:'tipe_pelaksanaan', l:'Tipe', t:'select', o:[['tatap_muka', 'Tatap muka (offline)'], ['online', 'Online']], r:true},
+    {n:'kota', l:'Kota (wajib untuk tatap muka)'}, {n:'nama_lokasi', l:'Nama lokasi'}, {n:'alamat_lengkap', l:'Alamat lengkap', t:'textarea'},
+    {n:'deskripsi', l:'Deskripsi', t:'textarea'}, {n:'persyaratan', l:'Persyaratan', t:'textarea'}], b => api('/guru/kelas', {method:'POST', body:b}), muatUlang,
+    'Kelas dibuat sebagai draf. Materi per pertemuan, harga, dan jadwal diatur admin; admin yang menerbitkan.');
+  k.append(bagian('Kelas saya', tabel(rows, [['Kelas', x => esc(x.nama_kelas)], ['Kategori', x => esc(x.kategori?.nama_kategori)], ['Status', x => lencana(x.status_kelas)], ['Materi', x => x.rincian_materi_count]],
+    x => [['Hapus', () => jalankan('Hapus kelas ini?', () => api('/guru/kelas/' + x.id_kelas, {method:'DELETE'}), muatUlang)]]), buat));
+}},
+{id:'jadwal', judul:'Jadwal mengajar', render: async k => {
+  const dari = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const rows = await ambil('/guru/jadwal', {dari});
+  k.append(bagian('Sesi mengajar (7 hari terakhir dan ke depan)', tabel(rows, [['Tanggal', x => esc(x.tanggal_kelas)], ['Jam', x => esc(x.waktu_mulai.slice(0, 5))], ['Kelas', x => esc(x.nama_kelas) + `<br><span class="meta">${esc(x.nama_batch)}</span>`],
+    ['Topik', x => esc(x.topik)], ['Peserta', x => x.jumlah_peserta], ['Status', x => lencana(x.status_jadwal)]], x => [['Buka', () => sesiModal(x.id_jadwal)]])));
+}},
+{id:'honor', judul:'Honor', render: async k => {
+  const r = await api('/guru/honor');
+  k.append(h(`<div class="angka"><div>Menunggu<b>${rupiah(r.ringkasan.menunggu)}</b></div><div>Diproses<b>${rupiah(r.ringkasan.diproses)}</b></div><div>Dibayar<b>${rupiah(r.ringkasan.dibayar)}</b></div></div>`));
+  k.append(bagian('Riwayat honor', tabel(r.data, [['Tanggal sesi', x => esc(x.tanggal_kelas)], ['Kelas', x => esc(x.nama_kelas)], ['Topik', x => esc(x.topik)], ['Honor', x => rupiah(x.jumlah_honor)], ['Status', x => lencana(x.status_pembayaran)]])));
+}},
+{id:'profil', judul:'Profil dan keahlian', render: async k => {
+  const d = await ambil('/guru/profil'), p = d.profil;
+  const me = (await api('/saya')).pengguna;
+  const foto = berkas(p.foto_profil);
+  const aktif = p.status_pengajar === 'aktif';
+  k.append(h(`<section class="profil" style="margin-top:0">
+    <div class="avatar">${foto ? `<img class="foto" src="${esc(foto)}" alt="">` : `<span style="font-size:32px;font-weight:700;color:#fff">${esc((me.nama_lengkap || '?').trim().charAt(0).toUpperCase())}</span>`}</div>
+    <div><h2 style="font-size:22px;line-height:1.3;margin:0">${esc(me.nama_lengkap)}</h2>
+      <div class="info"><span class="pil">${esc(me.email)}</span>${me.nomor_telepon ? `<span class="pil">${esc(me.nomor_telepon)}</span>` : ''}${p.kota ? `<span class="pil">${esc(p.kota)}</span>` : ''}<span class="pil">${p.pengalaman_tahun ?? 0} tahun pengalaman</span></div></div></section>`));
+  k.append(h(`<div class="panel"><h2>Tentang saya</h2><p>${esc(p.biografi || 'Belum ada biografi. Isi lewat tombol Ubah profil.')}</p>
+    ${p.pendidikan ? `<p class="meta" style="margin-top:8px">Pendidikan: ${esc(p.pendidikan)}</p>` : ''}</div>`));
+  k.append(h(`<div class="panel"><div class="baris"><span>Status profil</span>${lencana(p.status_pengajar)}</div>
+    <div class="baris"><span>CV</span><span>${p.cv_tersedia ? 'sudah diunggah' : '<b style="color:#BE185D">belum ada</b>'}</span></div>
+    ${p.catatan_admin ? `<p class="meta">Catatan admin: ${esc(p.catatan_admin)}</p>` : ''}
+    ${aktif ? '' : '<p class="meta">Anda bisa membuat kelas dan mengajar setelah profil disetujui dan keahlian terverifikasi.</p>'}
+    ${d.perubahan_menunggu ? '<p class="meta">Ada perubahan profil yang menunggu persetujuan admin.</p>' : ''}</div>`));
+  const aksi = h('<div class="aksi"></div>');
+  const ubah = h('<button class="btn kecil">Ubah profil</button>');
+  ubah.onclick = () => formModal('Ubah profil', [
+    {n:'kota', l:'Kota', v:p.kota}, {n:'pendidikan', l:'Pendidikan', v:p.pendidikan}, {n:'pengalaman_tahun', l:'Pengalaman (tahun)', t:'number', v:p.pengalaman_tahun},
+    {n:'biografi', l:'Tentang Anda', t:'textarea', v:p.biografi}, {n:'biaya_yang_diajukan', l:'Biaya per pertemuan (Rp)', t:'number', v:p.biaya_yang_diajukan},
+    {n:'nama_bank', l:'Bank', v:p.nama_bank}, {n:'nomor_rekening', l:'Nomor rekening', v:p.nomor_rekening}, {n:'nama_pemilik_rekening', l:'Nama pemilik rekening', v:p.nama_pemilik_rekening},
+    {n:'foto', l:'Foto profil', t:'file'}, {n:'cv', l:'Ganti CV (PDF/Word)', t:'file', accept:'.pdf,.doc,.docx'}], b => api('/guru/profil', {method:'POST', body:b}), r => { alert(r.message); muatUlang(); },
+    aktif ? 'Profil aktif: perubahan harus disetujui admin dulu.' : '');
+  aksi.append(ubah);
+  if (aktif) aksi.append(h(`<a class="btn kecil garis" href="pengajar.html?id=${p.id_pengajar}">Lihat profil publik</a>`));
+  k.append(aksi);
+
+  const kat = (await ambil('/kategori')).map(x => [x.id_kategori, x.nama_kategori]);
+  const tambahK = h('<button class="btn kecil">+ Ajukan keahlian</button>');
+  tambahK.onclick = () => formModal('Ajukan keahlian', [
+    {n:'id_kategori', l:'Kategori', t:'select', o:kat, r:true}, {n:'nama_sertifikat', l:'Nama sertifikat', r:true}, {n:'lembaga_penerbit', l:'Lembaga penerbit'},
+    {n:'tanggal_terbit', l:'Tanggal terbit', t:'date'}, {n:'masa_berlaku', l:'Masa berlaku (kosongkan bila seumur hidup)', t:'date'},
+    {n:'file_sertifikat', l:'Berkas sertifikat (gambar/PDF)', t:'file', r:true}], b => api('/guru/keahlian', {method:'POST', body:b}), muatUlang);
+  k.append(bagian('Keahlian dan sertifikat', tabel(d.keahlian, [['Kategori', x => esc(x.nama_kategori)], ['Sertifikat', x => esc(x.nama_sertifikat)],
+    ['Berlaku s/d', x => esc(x.masa_berlaku || 'seumur hidup')], ['Status', x => lencana(x.status_verifikasi) + (x.catatan_admin ? `<br><span class="meta">${esc(x.catatan_admin)}</span>` : '')]],
+    x => x.status_verifikasi === 'terverifikasi' ? [] : [['Hapus', () => jalankan('Hapus keahlian ini?', () => api('/guru/keahlian/' + x.id_keahlian, {method:'DELETE'}), muatUlang)]]), tambahK));
+
+  const tambahT = h('<button class="btn kecil">+ Tambah jam</button>');
+  tambahT.onclick = () => formModal('Ketersediaan mengajar', [{n:'hari', l:'Hari', t:'select', o:HARI.slice(1).map((n, i) => [i + 1, n]), r:true},
+    {n:'jam_mulai', l:'Mulai', t:'time', r:true}, {n:'jam_selesai', l:'Selesai', t:'time', r:true}], b => api('/guru/ketersediaan', {method:'POST', body:b}), muatUlang);
+  k.append(bagian('Ketersediaan mengajar', tabel(d.ketersediaan, [['Hari', x => HARI[x.hari]], ['Jam', x => `${x.jam_mulai.slice(0, 5)} – ${x.jam_selesai.slice(0, 5)}`]],
+    x => [['Hapus', () => jalankan('', () => api('/guru/ketersediaan/' + x.id_ketersediaan, {method:'DELETE'}), muatUlang)]]), tambahT));
+}}]); }
+
+async function sesiModal(id) {
+  const {data: d} = await api('/guru/sesi/' + id), kotak = h('<div></div>');
+  const ST = ['hadir', 'izin', 'sakit', 'alpa', 'susulan'];
+  kotak.append(h(`<p class="meta">${esc(d.sesi.tanggal_kelas)} · ${esc(d.materi.topik)} · ${lencana(d.sesi.status_jadwal)}</p>`));
+  const dibuka = ['terjadwal', 'selesai'].includes(d.sesi.status_jadwal);
+  const t = tabel(d.peserta, [['Peserta', x => esc(x.nama_peserta) + (x.catatan_alergi ? `<br><span class="meta">Alergi: ${esc(x.catatan_alergi)}</span>` : '')],
+    ['Kehadiran', x => `<select class="isian" data-p="${x.id_peserta}" ${dibuka ? '' : 'disabled'}><option value="">-</option>${ST.map(s => `<option ${x.status_kehadiran === s ? 'selected' : ''}>${s}</option>`).join('')}</select>`],
+    ['Nilai', x => x.nilai ?? '-']],
+    x => dibuka ? [['Progress', () => formModal('Progress ' + x.nama_peserta, [{n:'deskripsi_perkembangan', l:'Perkembangan', t:'textarea', v:x.deskripsi_perkembangan}, {n:'evaluasi', l:'Evaluasi', t:'textarea', v:x.evaluasi},
+      {n:'nilai', l:'Nilai (0-100)', t:'number', v:x.nilai}, {n:'foto_hasil', l:'Foto hasil', t:'file'}], b => api(`/guru/sesi/${id}/progress/${x.id_peserta}`, {method:'POST', body:b}), () => sesiModal(id))]] : []);
+  kotak.append(t);
+  const bar = h('<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"></div>');
+  const tmb = (teks, fn, gaya = '') => { const b = h(`<button class="btn kecil ${gaya}">${teks}</button>`); b.onclick = fn; bar.append(b); };
+  if (dibuka) tmb('Simpan kehadiran', () => jalankan('', () => api(`/guru/sesi/${id}/kehadiran`, {method:'POST', body:{items:[...kotak.querySelectorAll('select[data-p]')].filter(s => s.value).map(s => ({id_peserta:Number(s.dataset.p), status_kehadiran:s.value}))}})));
+  if (d.sesi.status_jadwal === 'terjadwal') {
+    tmb('Tandai selesai', () => jalankan('Tandai sesi selesai? Honor sesi ini akan dibuat.', () => api(`/guru/sesi/${id}/selesai`, {method:'POST'}), () => { tutupModal(); muatUlang(); }), 'garis');
+    tmb('Lapor berhalangan', () => formModal('Lapor tidak bisa mengajar', [{n:'alasan', l:'Alasan', t:'textarea', r:true}, {n:'bukti', l:'Bukti (misal surat dokter)', t:'file'}],
+      b => api(`/guru/sesi/${id}/berhalangan`, {method:'POST', body:b}), r => { alert(r.message); muatUlang(); }, 'Admin langsung mendapat notifikasi dan akan mencarikan pengganti.'), 'garis');
+  }
+  kotak.append(bar); modal('Sesi mengajar', kotak);
+}
+</script></body></html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Detail Kelas · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css"></head>
+<body>
+<div id="atas"></div>
+<main class="wadah" id="isi"><div class="kerangka" style="margin:32px 0"></div></main>
+<script src="js/app.js"></script>
+<script>
+renderHeader('kelas');
+const slug = new URLSearchParams(location.search).get('slug');
+(async () => {
+  try {
+    const {data: d} = await api('/kelas/' + encodeURIComponent(slug));
+    const k = d.kelas, r = d.ringkasan || {}, guru = k.pengajar?.pengguna?.nama_lengkap || '';
+    const opsi = Object.fromEntries((k.opsi_kelas || []).map(o => [o.id_opsi, o]));
+    const batch = d.batch_dibuka.map(b => {
+      const o = opsi[b.id_opsi]; if (!o) return '';
+      return `<div class="baris"><div><b>${esc(b.nama_batch)}</b> · ${o.tipe_kelas === 'individu' ? 'Private' : 'Kelompok'}<br><span class="meta">Mulai ${esc(b.tanggal_mulai || 'segera')} · sisa ${b.sisa_kursi} kursi</span></div>
+        <div style="text-align:right"><div class="harga">${rupiah(o.harga_paket)}</div>
+        ${b.sisa_kursi > 0 ? `<a class="btn kecil" href="pesan.html?batch=${b.id_batch}&kelas=${encodeURIComponent(k.nama_kelas)}">Pesan</a>` : '<span class="meta">Penuh</span>'}</div></div>`;
+    }).join('') || '<p class="meta">Belum ada batch yang dibuka.</p>';
+    $('#isi').innerHTML = `<div class="judul"><span class="lencana">${esc(k.kategori?.nama_kategori)}</span>
+      <h1>${esc(k.nama_kelas)}</h1>
+      <p class="meta">oleh <a href="pengajar.html?id=${k.pengajar?.id_pengajar}"><b style="color:var(--ungu)">${esc(guru)}</b></a> · ${LEVEL[k.level]} · ${k.tipe_pelaksanaan === 'online' ? 'Online' : esc(k.kota || 'Tatap muka')} · ${r.rating_rata_rata ? '★ ' + Number(r.rating_rata_rata).toFixed(1) + ' (' + r.jumlah_ulasan + ')' : 'Belum ada ulasan'}</p>
+      <p style="margin-top:12px"><button class="btn garis kecil" id="fav">♡ Simpan ke favorit</button> <span class="meta" id="favInfo"></span></p></div>
+    <div class="dua"><div>
+      <div class="panel"><h2>Tentang kelas</h2><p>${esc(k.deskripsi || 'Belum ada deskripsi.')}</p>${k.persyaratan ? `<p class="meta" style="margin-top:8px">Persyaratan: ${esc(k.persyaratan)}</p>` : ''}</div>
+      <div class="panel"><h2>Materi per pertemuan</h2>${(k.rincian_materi || []).map(m => `<div class="baris"><div><b>${m.urutan_pertemuan}. ${esc(m.topik)}</b><br><span class="meta">${esc(m.produk_praktik || '')}</span></div><span class="meta">${m.durasi_menit} menit</span></div>`).join('') || '<p class="meta">Belum ada materi.</p>'}</div>
+      <div class="panel"><h2>Ulasan</h2>${(d.ulasan || []).map(u => `<div class="baris"><div><b>${esc(u.nama_lengkap)}</b> · ★ ${u.nilai_ulasan}<br>${esc(u.komentar || '')}</div></div>`).join('') || '<p class="meta">Belum ada ulasan.</p>'}</div>
+    </div><div><div class="panel"><h2>Pilih batch</h2>${batch}</div></div></div>`;
+    pasangFavorit(k.id_kelas);
+  } catch (e) { $('#isi').innerHTML = `<p class="kosong">${esc(e.status === 404 ? 'Kelas tidak ditemukan.' : pesanGalat(e))}</p>`; }
+})();
+
+// Favorit: tombol bergantian simpan / hapus, dan status awalnya diambil dari server.
+async function pasangFavorit(idKelas) {
+  const tombol = $('#fav'), info = $('#favInfo');
+  const p = sesi.pengguna();
+  let tersimpan = false;
+  const tampil = () => {
+    tombol.textContent = tersimpan ? '♥ Tersimpan di favorit' : '♡ Simpan ke favorit';
+    tombol.classList.toggle('terpilih', tersimpan);
+  };
+  const galatFavorit = e => e.status === 404
+    ? 'Fitur favorit belum aktif di server (rute /favorit tidak ditemukan).'
+    : pesanGalat(e);
+  tampil();
+
+  if (p && p.peran === 'murid') {
+    try {
+      const r = await api('/favorit');
+      tersimpan = r.data.some(f => Number(f.id_kelas) === Number(idKelas));
+      tampil();
+    } catch (e) { info.textContent = galatFavorit(e); }
+  }
+
+  tombol.onclick = async () => {
+    info.textContent = '';
+    if (!p || p.peran !== 'murid') {
+      info.innerHTML = 'Masuk sebagai peserta untuk menyimpan favorit. <a href="masuk.html"><b>Masuk</b></a>';
+      return;
+    }
+    tombol.disabled = true;
+    try {
+      if (tersimpan) await api('/favorit/' + idKelas, {method: 'DELETE'});
+      else await api('/favorit', {method: 'POST', body: {id_kelas: idKelas}});
+      tersimpan = !tersimpan;
+      tampil();
+      info.innerHTML = tersimpan ? 'Ditambahkan ke favorit. <a href="favorit.html"><b style="color:var(--ungu)">Lihat favorit saya</b></a>' : 'Dihapus dari favorit.';
+    } catch (e) { info.textContent = galatFavorit(e); }
+    tombol.disabled = false;
+  };
+}
+</script></body></html>

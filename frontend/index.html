@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Talenta · Kelas Baking dari Tutor Terpercaya</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css"></head>
+<body>
+<div id="atas"></div>
+<section class="hero"><div class="wadah">
+  <h1>Belajar baking dari <em>tutor terpercaya</em></h1>
+  <p>Temukan kelas roti, kue, pastry, dan cookies. Semua tutor sudah diverifikasi, pembayaran aman lewat Talenta.</p>
+  <form class="cari" id="formCari"><input id="q" placeholder="Cari kelas, misalnya sourdough..." autocomplete="off"><button class="btn">Cari</button></form>
+</div></section>
+<main class="wadah">
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+</main>
+<footer><div class="wadah">© 2026 Talenta · Platform kelas baking</div></footer>
+<script src="js/app.js"></script>
+<script>
+renderHeader('kelas');
+const f = {q:'', kategori:''};
+
+function kartu(k) {
+  const harga = k.harga_mulai ? `<span class="harga">${rupiah(k.harga_mulai)}</span>` : '<span class="meta">Segera hadir</span>';
+  const rating = k.rating_rata_rata ? `★ ${Number(k.rating_rata_rata).toFixed(1)} (${k.jumlah_ulasan})` : 'Belum ada ulasan';
+  const lokasi = k.tipe_pelaksanaan === 'online' ? 'Online' : (k.kota || 'Tatap muka');
+  return `<a class="kartu" href="kelas.html?slug=${encodeURIComponent(k.slug)}">
+    <div class="sampul"><img src="assets/logo.svg" alt=""><span class="tag">${esc(k.kategori?.nama_kategori)}</span></div>
+    <div class="isi"><h3>${esc(k.nama_kelas)}</h3>
+      <p class="meta">${esc(k.pengajar?.pengguna?.nama_lengkap)} · ${LEVEL[k.level]} · ${k.jumlah_pertemuan || 0} pertemuan</p>
+      <p class="meta">${esc(lokasi)} · ${rating}</p>
+      <div class="bawah"><span class="meta">Mulai dari</span>${harga}</div></div></a>`;
+}
+
+async function muatKelas() {
+  $('#grid').innerHTML = '<div class="kerangka"></div>'.repeat(3);
+  try {
+    const r = await api('/kelas', {query: f});
+    $('#grid').innerHTML = r.data.length ? r.data.map(kartu).join('') : '<p class="kosong">Belum ada kelas yang cocok. Coba kata kunci atau kategori lain.</p>';
+  } catch (e) { $('#grid').innerHTML = `<p class="kosong">${esc(pesanGalat(e))}</p>`; }
+}
+
+async function muatKategori() {
+  const r = await api('/kategori');
+  const semua = [{id_kategori:'', nama_kategori:'Semua'}, ...r.data];
+  $('#chips').innerHTML = semua.map(k => `<button class="chip ${k.id_kategori == f.kategori ? 'aktif' : ''}" data-id="${k.id_kategori}">${esc(k.nama_kategori)}</button>`).join('');
+}
+
+$('#chips').onclick = e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  f.kategori = c.dataset.id;
+  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('aktif', x === c));
+  muatKelas();
+};
+$('#formCari').onsubmit = e => { e.preventDefault(); f.q = $('#q').value.trim(); muatKelas(); };
+
+muatKategori(); muatKelas();
+</script></body></html>

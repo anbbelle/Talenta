@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Pesan Kelas · Talenta</title>
+
+    <link rel="icon" href="assets/logo.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/talenta.css">
+</head>
+
+<body>
+
+<div id="atas"></div>
+
+<main class="wadah">
+    <div class="kotak" style="max-width:520px">
+
+        <h1 style="font-size:22px" id="judul">Pesan kelas</h1>
+
+        <p class="meta">
+            Pemesanan dibuat atas nama akun Anda. Kursi ditahan selama batas waktu pembayaran.
+        </p>
+
+        <form id="f" novalidate>
+
+            <label for="nama">Nama peserta</label>
+            <input class="isian" id="nama" readonly>
+            <p class="meta">Sesuai nama akun Anda.</p>
+
+            <label for="telp">Nomor telepon</label>
+            <input class="isian" id="telp" type="tel" inputmode="tel" required maxlength="30"
+                   placeholder="Contoh: 081234567890" autocomplete="tel">
+
+            <label for="alergi">Catatan alergi (opsional)</label>
+            <textarea class="isian" id="alergi" rows="2"></textarea>
+
+            <label for="catatan">Catatan tambahan (opsional)</label>
+            <textarea class="isian" id="catatan" rows="3"></textarea>
+
+            <div class="galat" id="galat"></div>
+
+            <div class="bayang">
+                <button type="submit" class="btn blok" id="kirim">
+                    Buat pemesanan
+                </button>
+            </div>
+
+        </form>
+
+    </div>
+</main>
+
+<script src="js/app.js"></script>
+
+<script>
+renderHeader('kelas');
+
+const q = new URLSearchParams(location.search);
+const batch = q.get('batch');
+
+$('#judul').textContent = q.get('kelas')
+    ? 'Pesan: ' + q.get('kelas')
+    : 'Pesan kelas';
+
+const p = sesi.pengguna();
+
+const form = $('#f');
+const galat = $('#galat');
+const tombolKirim = $('#kirim');
+
+// Sama dengan aturan di PemesananController@store.
+const FORMAT_TELEPON = /^\+?[0-9][0-9\s\-]{7,18}[0-9]$/;
+
+if (!p || p.peran !== 'murid') {
+    form.innerHTML = `
+        <p class="galat">
+            Masuk sebagai peserta terlebih dahulu.
+            <a href="masuk.html"><b>Masuk</b></a>
+        </p>
+    `;
+} else if (!batch || !Number.isInteger(Number(batch)) || Number(batch) <= 0) {
+    form.innerHTML = `
+        <p class="galat">
+            Batch kelas tidak ditemukan.
+            Silakan kembali ke halaman detail kelas.
+            <a href="index.html">Kembali</a>
+        </p>
+    `;
+} else {
+    // Setiap murid hanya memesan untuk dirinya sendiri: nama dikunci dari akun.
+    $('#nama').value = p.nama_lengkap || '';
+    $('#telp').value = p.nomor_telepon || '';
+
+    form.onsubmit = async e => {
+        e.preventDefault();
+        galat.textContent = '';
+
+        const telepon = $('#telp').value.trim();
+
+        if (!telepon) {
+            galat.textContent = 'Nomor telepon wajib diisi.';
+            $('#telp').focus();
+            return;
+        }
+        if (!FORMAT_TELEPON.test(telepon)) {
+            galat.textContent = 'Nomor telepon tidak valid. Contoh: 081234567890.';
+            $('#telp').focus();
+            return;
+        }
+
+        tombolKirim.disabled = true;
+        tombolKirim.textContent = 'Memproses...';
+
+        try {
+            const r = await api('/pemesanan', {
+                method: 'POST',
+                body: {
+                    id_batch: Number(batch),
+                    peserta: [{
+                        nama_peserta: p.nama_lengkap,
+                        nomor_telepon: telepon,
+                        catatan_alergi: $('#alergi').value.trim() || null
+                    }],
+                    catatan_murid: $('#catatan').value.trim() || null
+                }
+            });
+
+            if (!r.data || !r.data.id_pemesanan) {
+                throw new Error('Pemesanan berhasil diproses, tetapi ID pemesanan tidak ditemukan.');
+            }
+
+            location.href = 'pesanan.html?id=' + r.data.id_pemesanan;
+
+        } catch (er) {
+            galat.textContent = pesanGalat(er);
+            tombolKirim.disabled = false;
+            tombolKirim.textContent = 'Buat pemesanan';
+        }
+    };
+}
+</script>
+
+</body>
+</html>

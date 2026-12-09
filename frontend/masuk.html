@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masuk · Talenta</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/talenta.css">
+</head>
+<body>
+<div id="atas"></div>
+
+<main class="wadah">
+<div class="kotak">
+
+  <div class="tab">
+    <button id="tMasuk" class="aktif">Masuk</button>
+    <button id="tDaftar">Daftar</button>
+  </div>
+
+  <form id="fMasuk">
+    <label>Email</label>
+    <input class="isian" type="email" name="email" required>
+
+    <label>Kata sandi</label>
+    <input class="isian" type="password" name="kata_sandi" required>
+
+    <div class="galat" id="gMasuk"></div>
+    <div class="bayang">
+      <button class="btn blok">Masuk</button>
+    </div>
+  </form>
+
+  <form id="fDaftar" hidden>
+
+    <div class="chips" style="margin:0 0 8px">
+      <button type="button" class="chip aktif" data-p="murid">Peserta</button>
+      <button type="button" class="chip" data-p="guru">Tutor</button>
+    </div>
+
+    <label>Nama lengkap</label>
+    <input class="isian" name="nama_lengkap" required maxlength="150">
+
+    <label>Email</label>
+    <input class="isian" type="email" name="email" required>
+
+    <label>Nomor telepon</label>
+    <input class="isian" type="tel" name="nomor_telepon" maxlength="30" required>
+
+    <label>Kata sandi (min. 8 karakter)</label>
+    <input class="isian" type="password" name="kata_sandi" minlength="8" required>
+
+    <div id="bGuru" hidden>
+      <p class="meta" style="margin-top:14px">
+        Lengkapi data diri, lalu unggah CV dan sertifikat untuk ditinjau admin sebelum akun tutor disetujui.
+      </p>
+
+      <label>Kota</label>
+      <input class="isian" name="kota" maxlength="100">
+
+      <label>Pendidikan terakhir</label>
+      <input class="isian" name="pendidikan" maxlength="150">
+
+      <label>Pengalaman mengajar (tahun)</label>
+      <input class="isian" type="number" name="pengalaman_tahun" min="0" max="60">
+
+      <label>Tentang Anda</label>
+      <textarea class="isian" name="biografi"></textarea>
+
+      <label>Biaya yang diajukan per pertemuan (Rp)</label>
+      <input class="isian" type="number" name="biaya_yang_diajukan" min="0">
+
+      <label>Bank</label>
+      <input class="isian" name="nama_bank">
+
+      <label>Nomor rekening</label>
+      <input class="isian" name="nomor_rekening">
+
+      <label>Nama pemilik rekening</label>
+      <input class="isian" name="nama_pemilik_rekening">
+
+      <label>CV (PDF atau Word, maks. 4 MB)</label>
+      <input class="isian" type="file" name="cv" accept=".pdf,.doc,.docx" data-w>
+
+      <p class="meta" style="margin-top:16px">
+        <b>Sertifikat keahlian</b>: unggah sertifikat sesuai kategori keahlian Anda. Admin akan memverifikasinya sebelum Anda bisa mengajar.
+      </p>
+
+      <div id="barisSertif"></div>
+
+      <p style="margin-top:8px">
+        <button type="button" class="btn garis kecil" id="tambahSertif">
+          + Tambah sertifikat
+        </button>
+      </p>
+    </div>
+
+    <div class="galat" id="gDaftar"></div>
+
+    <div class="bayang">
+      <button class="btn blok" id="tombolDaftar">
+        Buat akun peserta
+      </button>
+    </div>
+
+  </form>
+
+</div>
+</main>
+
+<script src="js/app.js"></script>
+
+<script>
+renderHeader();
+
+let peran = 'murid';
+
+function tampil(daftar) {
+  $('#fMasuk').hidden = daftar;
+  $('#fDaftar').hidden = !daftar;
+
+  $('#tMasuk').classList.toggle('aktif', !daftar);
+  $('#tDaftar').classList.toggle('aktif', daftar);
+}
+
+$('#tMasuk').onclick = () => tampil(false);
+$('#tDaftar').onclick = () => tampil(true);
+
+if (location.hash === '#daftar') tampil(true);
+if (location.hash === '#guru') {
+  tampil(true);
+  pilih('guru');
+}
+
+var kategori = null;
+var nSertif = 0;
+
+async function tambahSertif() {
+  if (!kategori) kategori = (await api('/kategori')).data;
+
+  const i = nSertif++;
+  const d = document.createElement('div');
+
+  d.className = 'panel';
+  d.style.marginTop = '10px';
+
+  d.innerHTML = `
+    <label style="margin-top:0">Kategori</label>
+    <select class="isian" name="keahlian[${i}][id_kategori]" data-w>
+      ${kategori.map(k => `<option value="${k.id_kategori}">${esc(k.nama_kategori)}</option>`).join('')}
+    </select>
+
+    <label>Nama sertifikat</label>
+    <input class="isian" name="keahlian[${i}][nama_sertifikat]" maxlength="200" data-w>
+
+    <label>Lembaga penerbit</label>
+    <input class="isian" name="keahlian[${i}][lembaga_penerbit]" maxlength="200" required>
+
+    <label>Masa berlaku</label>
+    <label style="display:flex;align-items:center;gap:8px;margin:8px 0">
+      <input type="checkbox" name="keahlian[${i}][berlaku_seumur_hidup]" value="1"
+        onchange="const t=this.closest('.panel').querySelector('[data-masa]');t.required=!this.checked;t.disabled=this.checked;if(this.checked)t.value=''">
+      Berlaku seumur hidup
+    </label>
+    <input class="isian" type="date" name="keahlian[${i}][masa_berlaku]" data-masa required>
+
+    <label>Berkas sertifikat (gambar atau PDF, maks. 4 MB)</label>
+    <input class="isian" type="file" name="keahlian[${i}][file_sertifikat]" accept="image/*,.pdf" data-w>
+
+    ${i > 0 ? '<p style="margin-top:8px"><button type="button" class="btn garis kecil" data-hapus>Hapus</button></p>' : ''}
+  `;
+
+  $('#barisSertif').append(d);
+  syaratGuru();
+
+  d.querySelector('[data-hapus]')?.addEventListener('click', () => d.remove());
+}
+
+function syaratGuru() {
+  document.querySelectorAll('#bGuru [data-w]').forEach(e => {
+    e.required = peran === 'guru';
+  });
+}
+
+async function pilih(p) {
+  peran = p;
+
+  document.querySelectorAll('#fDaftar .chip').forEach(c => {
+    c.classList.toggle('aktif', c.dataset.p === p);
+  });
+
+  $('#bGuru').hidden = p !== 'guru';
+  syaratGuru();
+
+  $('#tombolDaftar').textContent =
+    p === 'guru' ? 'Daftar sebagai tutor' : 'Buat akun peserta';
+
+  if (p === 'guru' && !nSertif) {
+    try {
+      await tambahSertif();
+    } catch (e) {
+      $('#gDaftar').textContent = pesanGalat(e);
+    }
+  }
+}
+
+document.querySelectorAll('#fDaftar .chip').forEach(c => {
+  c.onclick = () => pilih(c.dataset.p);
+});
+
+$('#tambahSertif').onclick = () =>
+  tambahSertif().catch(e => $('#gDaftar').textContent = pesanGalat(e));
+
+async function kirim(form, path, galat) {
+  $(galat).textContent = '';
+
+  const tombol = $('button.btn', form);
+  tombol.disabled = true;
+
+  try {
+    let body;
+
+    if (path === '/daftar-guru') {
+      body = new FormData(form);
+
+      for (const [k, v] of [...body]) {
+        if (v === '') body.delete(k);
+      }
+    } else {
+      body = {};
+
+      for (const [k, v] of new FormData(form)) {
+        if (v !== '') body[k] = v;
+      }
+    }
+
+    const r = await api(path, {
+      method: 'POST',
+      body
+    });
+
+    sesi.simpan(r.token, r.pengguna);
+
+    const tujuan = {
+      admin: 'dashboard-admin.html',
+      pengajar: 'dashboard-guru.html'
+    };
+
+    // Tutor baru langsung ke profil untuk melihat status peninjauan.
+    location.href = path === '/daftar-guru' ? 'dashboard-guru.html#profil' : (tujuan[r.pengguna.peran] || 'index.html');
+
+  } catch (e) {
+    $(galat).textContent = pesanGalat(e);
+    tombol.disabled = false;
+  }
+}
+$('#fMasuk').onsubmit = e => {
+  e.preventDefault();
+  kirim(e.target, '/login', '#gMasuk');
+};
+
+$('#fDaftar').onsubmit = e => {
+  e.preventDefault();
+
+  kirim(
+    e.target,
+    peran === 'guru' ? '/daftar-guru' : '/register',
+    '#gDaftar'
+  );
+};
+</script>
+
+</body>
+</html>
