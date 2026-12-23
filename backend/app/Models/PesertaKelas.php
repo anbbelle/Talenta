@@ -11,11 +11,7 @@ class PesertaKelas extends Model
     protected $primaryKey = 'id_peserta';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_peserta'];
-
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function kehadiran()
     {

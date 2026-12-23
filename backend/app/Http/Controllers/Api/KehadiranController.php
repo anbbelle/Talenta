@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class KehadiranController extends Controller
 {
-    // Memastikan jadwal merupakan tanggung jawab pengajar yang login
+
     private function cekAksesJadwal(Request $request, int $id)
     {
         $profil = DB::table('profil_pengajar')
@@ -29,7 +29,6 @@ class KehadiranController extends Controller
             ->first();
     }
 
-    // Melihat daftar peserta dan kehadiran dalam suatu jadwal
     public function index(Request $request, int $id): JsonResponse
     {
         $jadwal = $this->cekAksesJadwal($request, $id);
@@ -68,7 +67,6 @@ class KehadiranController extends Controller
         ]);
     }
 
-    // Mencatat kehadiran peserta
     public function store(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([
@@ -142,7 +140,6 @@ class KehadiranController extends Controller
         ], 201);
     }
 
-    // Memperbarui catatan kehadiran peserta
     public function update(Request $request, int $id, int $idPeserta): JsonResponse
     {
         $data = $request->validate([

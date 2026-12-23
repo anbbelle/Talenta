@@ -15,7 +15,6 @@ class Kelas extends Model
     protected $primaryKey = 'id_kelas';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_kelas'];
 
     protected $casts = [
@@ -23,16 +22,9 @@ class Kelas extends Model
         'dihapus_pada' => 'datetime',
     ];
 
-    // --- Relasi (dibuat dari foreign key) ---
-
     public function favoritKelas()
     {
         return $this->hasMany(FavoritKelas::class, 'id_kelas', 'id_kelas');
-    }
-
-    public function kategori()
-    {
-        return $this->belongsTo(KategoriKelas::class, 'id_kategori', 'id_kategori');
     }
 
     public function opsiKelas()

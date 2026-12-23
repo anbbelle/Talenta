@@ -72,7 +72,6 @@ const form = $('#f');
 const galat = $('#galat');
 const tombolKirim = $('#kirim');
 
-// Sama dengan aturan di PemesananController@store.
 const FORMAT_TELEPON = /^\+?[0-9][0-9\s\-]{7,18}[0-9]$/;
 
 if (!p || p.peran !== 'murid') {
@@ -91,7 +90,7 @@ if (!p || p.peran !== 'murid') {
         </p>
     `;
 } else {
-    // Setiap murid hanya memesan untuk dirinya sendiri: nama dikunci dari akun.
+
     $('#nama').value = p.nama_lengkap || '';
     $('#telp').value = p.nomor_telepon || '';
 

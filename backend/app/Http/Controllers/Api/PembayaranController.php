@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
 
 class PembayaranController extends Controller
 {
-    // Mengirim bukti pembayaran
+
     public function store(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([
@@ -84,7 +84,7 @@ class PembayaranController extends Controller
                 $pathBukti,
                 $pembayaranLama
             ) {
-                // Membuat atau memperbarui pembayaran
+
                 if ($pembayaranLama) {
                     $pembayaranLama->update([
                         'metode_pembayaran' => $data['metode_pembayaran'],
@@ -109,12 +109,10 @@ class PembayaranController extends Controller
                     ]);
                 }
 
-                // Mengambil seluruh admin
                 $daftarAdmin = DB::table('pengguna')
                     ->where('peran', 'admin')
                     ->pluck('id_pengguna');
 
-                // Membuat notifikasi untuk admin
                 if ($daftarAdmin->isNotEmpty()) {
                     $notifikasi = [];
 

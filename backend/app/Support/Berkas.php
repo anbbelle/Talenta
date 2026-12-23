@@ -5,7 +5,6 @@ namespace App\Support;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
-/** Unggah berkas ke disk 'public' (jalankan: php artisan storage:link). */
 class Berkas
 {
     public const GAMBAR = ['image', 'max:4096'];
@@ -17,7 +16,6 @@ class Berkas
         return $berkas ? $berkas->store($folder, 'public') : null;
     }
 
-    /** Berkas privat (CV): disk 'local', tidak bisa diakses lewat URL publik. */
     public static function simpanPrivat(?UploadedFile $berkas, string $folder): ?string
     {
         return $berkas ? $berkas->store($folder, 'local') : null;

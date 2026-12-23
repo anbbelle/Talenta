@@ -11,14 +11,11 @@ class PerkembanganPeserta extends Model
     protected $primaryKey = 'id_perkembangan';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_perkembangan'];
 
     protected $casts = [
         'tanggal_dibuat' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function jadwal()
     {

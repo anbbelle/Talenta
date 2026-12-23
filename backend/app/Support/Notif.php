@@ -4,7 +4,6 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\DB;
 
-/** Pembuat notifikasi. Jenis yang valid: jadwal, pembayaran, reschedule, pembatalan, refund, honor, umum. */
 class Notif
 {
     public static function kirim(?int $idPengguna, string $judul, string $pesan, string $jenis = 'umum', ?string $tautan = null): void

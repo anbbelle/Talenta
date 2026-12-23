@@ -1,5 +1,3 @@
--- Membongkar seluruh objek skema Baking Class (dipakai migration down()).
--- Tidak menyentuh tabel Laravel (migrations, personal_access_tokens, dst.).
 DROP TABLE IF EXISTS batch_kelas,
   favorit_kelas,
   jadwal_kelas,
@@ -24,7 +22,7 @@ DROP TABLE IF EXISTS batch_kelas,
   profil_pengajar,
   rincian_materi,
   riwayat_aktivitas_admin,
-  ulasan_pengajar CASCADE;   -- view ikut terhapus
+  ulasan_pengajar CASCADE;
 
 DO $$
 DECLARE r record;

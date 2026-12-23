@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Admin: moderasi ulasan, pengaturan kebijakan, akun pengguna, dan riwayat aktivitas. */
 class AdminSistemController extends Controller
 {
     public function ulasan(Request $request): JsonResponse
@@ -39,7 +38,7 @@ class AdminSistemController extends Controller
 
     public function ubahPengaturan(Request $request, string $kunci): JsonResponse
     {
-        // Kunci bayar_* berisi teks (nama bank, nomor rekening, dll); kunci kebijakan lain tetap angka.
+
         $teks = str_starts_with($kunci, 'bayar_');
         $d = $request->validate(['nilai' => $teks ? ['required', 'string', 'max:100'] : ['required', 'numeric', 'min:0']]);
         $n = DB::table('pengaturan')->where('kunci', $kunci)->update(['nilai' => $d['nilai']]);

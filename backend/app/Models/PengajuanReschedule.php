@@ -11,15 +11,12 @@ class PengajuanReschedule extends Model
     protected $primaryKey = 'id_pengajuan';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_pengajuan'];
 
     protected $casts = [
         'tanggal_pengajuan' => 'datetime',
         'tanggal_peninjauan' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function adminPeninjau()
     {

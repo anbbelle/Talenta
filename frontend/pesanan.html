@@ -33,9 +33,8 @@ const tgl = t => t ? String(t).slice(0, 10) : '-';
 const wkt = t => t ? String(t).slice(0, 16).replace('T', ' ') : '-';
 const TIPE = {individu: 'Private', kelompok: 'Kelompok'};
 const METODE = {qris: 'QRIS', transfer_bank: 'Transfer bank'};
-let INFO = null;   // rekening & QRIS tujuan, diatur admin (Pengaturan)
+let INFO = null;
 
-// Struk / rincian pembayaran: bisa dicetak (tombol Cetak) atau disimpan sebagai PDF lewat dialog cetak browser.
 function struk(d, pm) {
   const total = Number(pm.total_harga), dibayar = Number(pm.total_dibayar || 0), sisa = Math.max(total - dibayar, 0);
   const bayar = d.pembayaran.map(x => `<div class="baris"><span>${wkt(x.tanggal_pembayaran)} · ${METODE[x.metode_pembayaran] || esc(x.metode_pembayaran)}${x.nama_bank_pengirim ? ' (' + esc(x.nama_bank_pengirim) + ')' : ''}<br>
@@ -56,7 +55,6 @@ function struk(d, pm) {
   </div>`;
 }
 
-// Petunjuk bayar sesuai metode yang dipilih: nomor rekening (transfer) atau gambar QRIS.
 function instruksi(metode, pm) {
   if (!INFO) return '<div class="instruksi"><p class="meta">Info pembayaran belum tersedia. Hubungi admin.</p></div>';
   const nominal = `<div class="baris"><span>Nominal</span><b>${rupiah(pm.total_harga)}</b></div>`;

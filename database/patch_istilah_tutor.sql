@@ -1,4 +1,3 @@
--- Ganti teks "guru" jadi "tutor" pada fungsi database yang sudah terpasang. Data tidak dihapus.
 BEGIN;
 
 CREATE OR REPLACE FUNCTION fn_kelas_cek_guru() RETURNS trigger

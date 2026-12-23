@@ -11,15 +11,12 @@ class PengembalianDana extends Model
     protected $primaryKey = 'id_refund';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_refund'];
 
     protected $casts = [
         'jumlah_refund' => 'decimal:2',
         'tanggal_pengembalian' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function adminPemroses()
     {

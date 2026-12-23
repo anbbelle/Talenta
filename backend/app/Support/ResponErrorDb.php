@@ -6,7 +6,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use PDOException;
 
-/** Pembungkus Laravel untuk PenerjemahErrorDb. Dipasang di bootstrap/app.php. */
 class ResponErrorDb
 {
     public static function dari(QueryException $e): ?JsonResponse
@@ -22,7 +21,6 @@ class ResponErrorDb
         return response()->json($isi, $r['status']);
     }
 
-    /** Error yang kita kenali tidak perlu masuk log sebagai error server. */
     public static function dikenali(QueryException $e): bool
     {
         return self::terjemah($e) !== null;

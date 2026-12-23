@@ -67,6 +67,10 @@ Kode error database: `KURSI_PENUH` 409, `ATURAN_BISNIS` 422, `DATA_SUDAH_ADA` 40
 | POST | `/api/guru/sesi/{id}/selesai` | GuruMengajar@selesai |
 | POST | `/api/guru/sesi/{id}/berhalangan` | GuruMengajar@berhalangan |
 | GET | `/api/guru/honor` | GuruMengajar@honor |
+| GET | `/api/guru/rekap` | GuruMengajar@rekap |
+| GET | `/api/guru/catatan` | GuruMengajar@catatan |
+| PUT | `/api/guru/catatan` | GuruMengajar@simpanCatatan |
+| GET | `/api/admin/kategori` | KategoriKelas@index |
 
 ## Admin
 
@@ -80,10 +84,6 @@ Kode error database: `KURSI_PENUH` 409, `ATURAN_BISNIS` 422, `DATA_SUDAH_ADA` 40
 | PATCH | `/api/admin/keahlian/{id}` | AdminGuru@verifikasiKeahlian |
 | GET | `/api/admin/perubahan-profil` | AdminGuru@perubahanProfil |
 | PATCH | `/api/admin/perubahan-profil/{id}` | AdminGuru@prosesPerubahanProfil |
-| GET | `/api/admin/kategori` | KategoriKelas@semua |
-| POST | `/api/admin/kategori` | KategoriKelas@store |
-| PUT | `/api/admin/kategori/{id}` | KategoriKelas@update |
-| DELETE | `/api/admin/kategori/{id}` | KategoriKelas@destroy |
 | GET | `/api/admin/kelas` | KelasAdmin@index |
 | POST | `/api/admin/kelas` | KelasAdmin@store |
 | GET | `/api/admin/kelas/{id}` | KelasAdmin@show |

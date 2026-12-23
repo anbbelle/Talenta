@@ -11,14 +11,11 @@ class BatchKelas extends Model
     protected $primaryKey = 'id_batch';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_batch'];
 
     protected $casts = [
         'batas_pendaftaran' => 'date:Y-m-d',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function jadwalKelas()
     {

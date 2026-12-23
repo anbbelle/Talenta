@@ -16,7 +16,6 @@ class Pengguna extends Authenticatable
     protected $primaryKey = 'id_pengguna';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_pengguna'];
 
     protected $casts = [
@@ -29,7 +28,6 @@ class Pengguna extends Authenticatable
 
     protected $hidden = ['kata_sandi', 'remember_token'];
 
-    // Kolom hash kata sandi bukan 'password'.
     public function getAuthPasswordName()
     {
         return 'kata_sandi';
@@ -44,8 +42,6 @@ class Pengguna extends Authenticatable
     {
         return $this->peran === 'admin';
     }
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function favoritKelas()
     {

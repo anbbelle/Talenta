@@ -1,21 +1,10 @@
--- =====================================================================
--- 01_skema.sql  |  Platform Baking Class  |  diuji di PostgreSQL 16
--- 25 tabel, constraint, dan isi awal tabel pengaturan.
--- Dibuat ulang dari dokumen "Perancangan Sistem Platform Baking Class".
--- Jalankan lebih dulu, lalu 02_fungsi_view_trigger.sql.
---   psql -d nama_database -f 01_skema.sql
--- =====================================================================
+CREATE EXTENSION IF NOT EXISTS btree_gist;
 
-CREATE EXTENSION IF NOT EXISTS btree_gist;   -- untuk EXCLUDE (bentrok jadwal)
-
--- ---------------------------------------------------------------------
--- AKUN
--- ---------------------------------------------------------------------
 CREATE TABLE pengguna (
     id_pengguna              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nama_lengkap             varchar(150) NOT NULL,
     email                    varchar(190) NOT NULL,
-    kata_sandi               varchar(255) NOT NULL,            -- di-hash oleh aplikasi
+    kata_sandi               varchar(255) NOT NULL,
     remember_token           varchar(100),
     nomor_telepon            varchar(30),
     peran                    varchar(10)  NOT NULL
@@ -26,18 +15,11 @@ CREATE TABLE pengguna (
     terakhir_login           timestamptz,
     tanggal_dibuat           timestamptz  NOT NULL DEFAULT now(),
     dihapus_pada             timestamptz,
-    UNIQUE (id_pengguna, peran)            -- target FK komposit (id + peran)
+    UNIQUE (id_pengguna, peran)
 );
 CREATE UNIQUE INDEX ux_pengguna_email ON pengguna (lower(email));
 
-CREATE TABLE kategori_kelas (
-    id_kategori     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nama_kategori   varchar(100) NOT NULL UNIQUE,
-    deskripsi       text,
-    ikon            varchar(100),
-    status_kategori varchar(10) NOT NULL DEFAULT 'aktif'
-                    CHECK (status_kategori IN ('aktif','nonaktif'))
-);
+CREATE TYPE jenis_kategori AS ENUM ('Roti','Pastry','Cake','Cookies','Kue Tradisional','Dessert');
 
 CREATE TABLE profil_pengajar (
     id_pengajar           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -51,7 +33,7 @@ CREATE TABLE profil_pengajar (
     alamat                text,
     kota                  varchar(100),
     foto_profil           varchar(255),
-    file_cv               varchar(255),   -- CV guru (disimpan privat, hanya admin yang bisa mengunduh)
+    file_cv               varchar(255),
     biaya_yang_diajukan   numeric(14,2) CHECK (biaya_yang_diajukan >= 0),
     nama_bank             varchar(100),
     nomor_rekening        varchar(50),
@@ -61,7 +43,7 @@ CREATE TABLE profil_pengajar (
     catatan_admin         text,
     tanggal_pendaftaran   timestamptz NOT NULL DEFAULT now(),
     tanggal_peninjauan    timestamptz,
-    -- FK komposit: akun harus berperan pengajar / admin
+
     FOREIGN KEY (id_pengguna, peran_pengajar)       REFERENCES pengguna (id_pengguna, peran),
     FOREIGN KEY (id_admin_peninjau, peran_admin)    REFERENCES pengguna (id_pengguna, peran)
 );
@@ -69,7 +51,7 @@ CREATE TABLE profil_pengajar (
 CREATE TABLE keahlian_pengajar (
     id_keahlian        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_pengajar        bigint NOT NULL REFERENCES profil_pengajar (id_pengajar),
-    id_kategori        bigint NOT NULL REFERENCES kategori_kelas (id_kategori),
+    kategori           jenis_kategori NOT NULL,
     id_admin_peninjau  bigint REFERENCES pengguna (id_pengguna),
     nama_sertifikat    varchar(200),
     lembaga_penerbit   varchar(200),
@@ -81,18 +63,18 @@ CREATE TABLE keahlian_pengajar (
                        CHECK (status_verifikasi IN ('menunggu','terverifikasi','ditolak')),
     catatan_admin      text,
     tanggal_peninjauan timestamptz,
-    UNIQUE (id_pengajar, id_kategori)
+    UNIQUE (id_pengajar, kategori)
 );
 
 CREATE TABLE ketersediaan_pengajar (
     id_ketersediaan bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_pengajar     bigint   NOT NULL REFERENCES profil_pengajar (id_pengajar),
-    hari            smallint NOT NULL CHECK (hari BETWEEN 1 AND 7),   -- ISO, 1 = Senin
+    hari            smallint NOT NULL CHECK (hari BETWEEN 1 AND 7),
     jam_mulai       time     NOT NULL,
     jam_selesai     time     NOT NULL,
     catatan         text,
     CHECK (jam_selesai > jam_mulai),
-    -- rentang ketersediaan guru di hari yang sama tidak boleh tumpang tindih
+
     CONSTRAINT ex_ketersediaan_tumpang_tindih EXCLUDE USING gist (
         id_pengajar WITH =,
         hari WITH =,
@@ -112,13 +94,10 @@ CREATE TABLE pengajuan_perubahan_profil (
     tanggal_peninjauan timestamptz
 );
 
--- ---------------------------------------------------------------------
--- KATALOG
--- ---------------------------------------------------------------------
 CREATE TABLE kelas (
     id_kelas         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_pengajar      bigint NOT NULL REFERENCES profil_pengajar (id_pengajar),
-    id_kategori      bigint NOT NULL REFERENCES kategori_kelas (id_kategori),
+    kategori         jenis_kategori NOT NULL,
     nama_kelas       varchar(200) NOT NULL,
     slug             varchar(220) NOT NULL UNIQUE,
     deskripsi        text,
@@ -159,7 +138,7 @@ CREATE TABLE opsi_kelas (
     kuota_maksimal      int NOT NULL,
     status_opsi         varchar(10) NOT NULL DEFAULT 'aktif'
                         CHECK (status_opsi IN ('aktif','nonaktif')),
-    harga_paket         numeric(14,2) NOT NULL CHECK (harga_paket > 0),  -- diisi admin langsung
+    harga_paket         numeric(14,2) NOT NULL CHECK (harga_paket > 0),
     UNIQUE (id_kelas, tipe_kelas),
     CHECK (kuota_maksimal >= kuota_minimum),
     CHECK (tipe_kelas <> 'individu' OR kuota_maksimal = 1)
@@ -184,29 +163,26 @@ CREATE TABLE jadwal_kelas (
     status_jadwal         varchar(20) NOT NULL DEFAULT 'terjadwal'
                           CHECK (status_jadwal IN ('terjadwal','selesai','dijadwalkan_ulang','dibatalkan')),
     catatan               text,
-    -- diisi trigger trg_jadwal_hitung (BEFORE INSERT/UPDATE)
+
     waktu_selesai         time   NOT NULL,
     id_pengajar_efektif   bigint NOT NULL REFERENCES profil_pengajar (id_pengajar),
     rentang               tsrange GENERATED ALWAYS AS (
                               tsrange(tanggal_kelas + waktu_mulai, tanggal_kelas + waktu_selesai)
                           ) STORED,
-    -- satu guru tidak boleh punya dua sesi aktif yang bentrok
+
     CONSTRAINT ex_jadwal_guru_bentrok EXCLUDE USING gist (
         id_pengajar_efektif WITH =,
         rentang WITH &&
     ) WHERE (status_jadwal IN ('terjadwal','selesai'))
 );
 
--- ---------------------------------------------------------------------
--- TRANSAKSI
--- ---------------------------------------------------------------------
 CREATE TABLE pemesanan (
     id_pemesanan           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_pengguna            bigint NOT NULL,
     peran_murid            varchar(10) GENERATED ALWAYS AS ('murid') STORED,
     id_batch               bigint NOT NULL REFERENCES batch_kelas (id_batch),
-    kode_pemesanan         varchar(40) NOT NULL UNIQUE,         -- sekaligus nomor invoice
-    harga_satuan           numeric(14,2) NOT NULL CHECK (harga_satuan > 0),  -- snapshot
+    kode_pemesanan         varchar(40) NOT NULL UNIQUE,
+    harga_satuan           numeric(14,2) NOT NULL CHECK (harga_satuan > 0),
     tanggal_pemesanan      timestamptz NOT NULL DEFAULT now(),
     batas_waktu_pembayaran timestamptz NOT NULL,
     status_pemesanan       varchar(20) NOT NULL DEFAULT 'menunggu_pembayaran'
@@ -215,7 +191,7 @@ CREATE TABLE pemesanan (
     catatan_murid          text,
     FOREIGN KEY (id_pengguna, peran_murid) REFERENCES pengguna (id_pengguna, peran)
 );
--- satu murid hanya boleh punya satu pemesanan aktif per batch
+
 CREATE UNIQUE INDEX ux_pemesanan_aktif_murid_batch
     ON pemesanan (id_pengguna, id_batch)
     WHERE status_pemesanan IN ('menunggu_pembayaran','aktif','selesai');
@@ -248,7 +224,7 @@ CREATE TABLE pembayaran (
 );
 CREATE UNIQUE INDEX ux_pembayaran_nomor_transaksi
     ON pembayaran (nomor_transaksi) WHERE nomor_transaksi IS NOT NULL;
--- satu pemesanan hanya boleh punya satu pembayaran "hidup" (belum ditolak/kedaluwarsa)
+
 CREATE UNIQUE INDEX ux_pembayaran_hidup
     ON pembayaran (id_pemesanan)
     WHERE status_pembayaran IN ('menunggu_verifikasi','lunas');
@@ -256,10 +232,10 @@ CREATE UNIQUE INDEX ux_pembayaran_hidup
 CREATE TABLE pembayaran_honor_pengajar (
     id_pembayaran_honor bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_jadwal           bigint NOT NULL UNIQUE REFERENCES jadwal_kelas (id_jadwal),
-    id_pengajar         bigint NOT NULL REFERENCES profil_pengajar (id_pengajar),  -- diisi trigger
+    id_pengajar         bigint NOT NULL REFERENCES profil_pengajar (id_pengajar),
     id_admin_pemroses   bigint,
     peran_admin         varchar(10) GENERATED ALWAYS AS ('admin') STORED,
-    jumlah_honor        numeric(14,2) NOT NULL CHECK (jumlah_honor >= 0),          -- snapshot
+    jumlah_honor        numeric(14,2) NOT NULL CHECK (jumlah_honor >= 0),
     status_pembayaran   varchar(10) NOT NULL DEFAULT 'menunggu'
                         CHECK (status_pembayaran IN ('menunggu','diproses','dibayar')),
     nomor_referensi     varchar(100),
@@ -268,9 +244,6 @@ CREATE TABLE pembayaran_honor_pengajar (
     FOREIGN KEY (id_admin_pemroses, peran_admin) REFERENCES pengguna (id_pengguna, peran)
 );
 
--- ---------------------------------------------------------------------
--- PELAKSANAAN
--- ---------------------------------------------------------------------
 CREATE TABLE kehadiran (
     id_kehadiran     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_jadwal        bigint NOT NULL REFERENCES jadwal_kelas (id_jadwal),
@@ -312,13 +285,10 @@ CREATE TABLE pengajuan_reschedule (
     CHECK (jenis_pengaju <> 'murid' OR id_pemesanan IS NOT NULL)
 );
 
--- ---------------------------------------------------------------------
--- PEMBATALAN
--- ---------------------------------------------------------------------
 CREATE TABLE pembatalan_pemesanan (
     id_pembatalan         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_pemesanan          bigint NOT NULL REFERENCES pemesanan (id_pemesanan),
-    id_pengaju            bigint REFERENCES pengguna (id_pengguna),  -- kosong jika dibuat sistem
+    id_pengaju            bigint REFERENCES pengguna (id_pengguna),
     id_admin_peninjau     bigint REFERENCES pengguna (id_pengguna),
     nama_bank_tujuan      varchar(100),
     nomor_rekening_tujuan varchar(50),
@@ -330,7 +300,7 @@ CREATE TABLE pembatalan_pemesanan (
     tanggal_pengajuan     timestamptz NOT NULL DEFAULT now(),
     tanggal_peninjauan    timestamptz
 );
--- satu pemesanan hanya boleh punya satu pembatalan "hidup"
+
 CREATE UNIQUE INDEX ux_pembatalan_hidup
     ON pembatalan_pemesanan (id_pemesanan)
     WHERE status_pembatalan IN ('menunggu','disetujui');
@@ -347,9 +317,6 @@ CREATE TABLE pengembalian_dana (
     tanggal_pengembalian timestamptz
 );
 
--- ---------------------------------------------------------------------
--- INTERAKSI
--- ---------------------------------------------------------------------
 CREATE TABLE ulasan_pengajar (
     id_ulasan     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_pemesanan  bigint NOT NULL UNIQUE REFERENCES pemesanan (id_pemesanan),
@@ -381,9 +348,14 @@ CREATE TABLE notifikasi (
     tanggal_dibuat   timestamptz NOT NULL DEFAULT now()
 );
 
--- ---------------------------------------------------------------------
--- SISTEM
--- ---------------------------------------------------------------------
+CREATE TABLE catatan_jadwal (
+    id_catatan  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_pengajar bigint NOT NULL REFERENCES profil_pengajar (id_pengajar),
+    tanggal     date NOT NULL,
+    isi         text NOT NULL,
+    UNIQUE (id_pengajar, tanggal)
+);
+
 CREATE TABLE pengaturan (
     kunci     varchar(60) PRIMARY KEY,
     nilai     varchar(100) NOT NULL,
@@ -401,11 +373,8 @@ CREATE TABLE riwayat_aktivitas_admin (
     tanggal_aktivitas  timestamptz NOT NULL DEFAULT now()
 );
 
--- ---------------------------------------------------------------------
--- INDEKS PENDUKUNG (kolom FK yang sering dipakai join/filter)
--- ---------------------------------------------------------------------
 CREATE INDEX ix_kelas_pengajar      ON kelas (id_pengajar);
-CREATE INDEX ix_kelas_kategori      ON kelas (id_kategori);
+CREATE INDEX ix_kelas_kategori      ON kelas (kategori);
 CREATE INDEX ix_batch_opsi          ON batch_kelas (id_opsi);
 CREATE INDEX ix_jadwal_batch        ON jadwal_kelas (id_batch);
 CREATE INDEX ix_pemesanan_batch     ON pemesanan (id_batch);
@@ -413,9 +382,6 @@ CREATE INDEX ix_peserta_pemesanan   ON peserta_kelas (id_pemesanan);
 CREATE INDEX ix_pembayaran_pesanan  ON pembayaran (id_pemesanan);
 CREATE INDEX ix_notifikasi_pengguna ON notifikasi (id_pengguna, status_dibaca);
 
--- ---------------------------------------------------------------------
--- ISI AWAL PENGATURAN
--- ---------------------------------------------------------------------
 INSERT INTO pengaturan (kunci, nilai, deskripsi) VALUES
  ('batas_bayar_jam',          '24', 'Batas waktu pembayaran sejak pemesanan dibuat (jam)'),
  ('refund_penuh_min_hari',    '7',  'Batal minimal N hari sebelum mulai: refund 100%'),

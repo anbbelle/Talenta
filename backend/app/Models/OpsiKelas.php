@@ -11,15 +11,12 @@ class OpsiKelas extends Model
     protected $primaryKey = 'id_opsi';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_opsi'];
 
     protected $casts = [
         'honor_per_pertemuan' => 'decimal:2',
         'harga_paket' => 'decimal:2',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function batchKelas()
     {

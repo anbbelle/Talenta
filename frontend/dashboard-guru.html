@@ -7,29 +7,25 @@
 <link rel="stylesheet" href="css/talenta.css"></head>
 <body>
 <div id="atas"></div>
-<main class="wadah" style="padding-bottom:64px"><h1 id="judulHalaman" style="font-size:26px;margin:28px 0 20px">Kelas saya</h1>
+<main class="wadah" style="padding-bottom:64px"><h1 id="judulHalaman" style="font-size:26px;margin:28px 0 20px">Dashboard</h1>
 <div id="panel"></div></main>
 <script src="js/app.js"></script><script src="js/dash.js"></script>
 <script>
 if (wajibPeran('pengajar')) { renderHeader('dash'); dashboard([
+{id:'rekap', judul:'Dashboard', render: renderRekap},
 {id:'kelas', judul:'Kelas saya', render: async k => {
   const rows = await ambil('/guru/kelas'), kat = (await ambil('/kategori')).map(x => [x.id_kategori, x.nama_kategori]);
   const buat = h('<button class="btn kecil">+ Buat kelas (draf)</button>');
-  buat.onclick = () => formModal('Buat kelas', [{n:'id_kategori', l:'Kategori', t:'select', o:kat, r:true}, {n:'nama_kelas', l:'Nama kelas', r:true},
+  buat.onclick = () => formModal('Buat kelas', [{n:'kategori', l:'Kategori', t:'select', o:kat, r:true}, {n:'nama_kelas', l:'Nama kelas', r:true},
     {n:'level', l:'Level', t:'select', o:[['dasar', 'Dasar'], ['menengah', 'Menengah'], ['lanjutan', 'Lanjutan']], r:true},
     {n:'tipe_pelaksanaan', l:'Tipe', t:'select', o:[['tatap_muka', 'Tatap muka (offline)'], ['online', 'Online']], r:true},
     {n:'kota', l:'Kota (wajib untuk tatap muka)'}, {n:'nama_lokasi', l:'Nama lokasi'}, {n:'alamat_lengkap', l:'Alamat lengkap', t:'textarea'},
     {n:'deskripsi', l:'Deskripsi', t:'textarea'}, {n:'persyaratan', l:'Persyaratan', t:'textarea'}], b => api('/guru/kelas', {method:'POST', body:b}), muatUlang,
     'Kelas dibuat sebagai draf. Materi per pertemuan, harga, dan jadwal diatur admin; admin yang menerbitkan.');
-  k.append(bagian('Kelas saya', tabel(rows, [['Kelas', x => esc(x.nama_kelas)], ['Kategori', x => esc(x.kategori?.nama_kategori)], ['Status', x => lencana(x.status_kelas)], ['Materi', x => x.rincian_materi_count]],
+  k.append(bagian('Kelas saya', tabel(rows, [['Kelas', x => esc(x.nama_kelas)], ['Kategori', x => esc(x.kategori)], ['Status', x => lencana(x.status_kelas)], ['Materi', x => x.rincian_materi_count]],
     x => [['Hapus', () => jalankan('Hapus kelas ini?', () => api('/guru/kelas/' + x.id_kelas, {method:'DELETE'}), muatUlang)]]), buat));
 }},
-{id:'jadwal', judul:'Jadwal mengajar', render: async k => {
-  const dari = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  const rows = await ambil('/guru/jadwal', {dari});
-  k.append(bagian('Sesi mengajar (7 hari terakhir dan ke depan)', tabel(rows, [['Tanggal', x => esc(x.tanggal_kelas)], ['Jam', x => esc(x.waktu_mulai.slice(0, 5))], ['Kelas', x => esc(x.nama_kelas) + `<br><span class="meta">${esc(x.nama_batch)}</span>`],
-    ['Topik', x => esc(x.topik)], ['Peserta', x => x.jumlah_peserta], ['Status', x => lencana(x.status_jadwal)]], x => [['Buka', () => sesiModal(x.id_jadwal)]])));
-}},
+{id:'jadwal', judul:'Jadwal mengajar', render: renderKalender},
 {id:'honor', judul:'Honor', render: async k => {
   const r = await api('/guru/honor');
   k.append(h(`<div class="angka"><div>Menunggu<b>${rupiah(r.ringkasan.menunggu)}</b></div><div>Diproses<b>${rupiah(r.ringkasan.diproses)}</b></div><div>Dibayar<b>${rupiah(r.ringkasan.dibayar)}</b></div></div>`));
@@ -66,7 +62,7 @@ if (wajibPeran('pengajar')) { renderHeader('dash'); dashboard([
   const kat = (await ambil('/kategori')).map(x => [x.id_kategori, x.nama_kategori]);
   const tambahK = h('<button class="btn kecil">+ Ajukan keahlian</button>');
   tambahK.onclick = () => formModal('Ajukan keahlian', [
-    {n:'id_kategori', l:'Kategori', t:'select', o:kat, r:true}, {n:'nama_sertifikat', l:'Nama sertifikat', r:true}, {n:'lembaga_penerbit', l:'Lembaga penerbit'},
+    {n:'kategori', l:'Kategori', t:'select', o:kat, r:true}, {n:'nama_sertifikat', l:'Nama sertifikat', r:true}, {n:'lembaga_penerbit', l:'Lembaga penerbit'},
     {n:'tanggal_terbit', l:'Tanggal terbit', t:'date'}, {n:'masa_berlaku', l:'Masa berlaku (kosongkan bila seumur hidup)', t:'date'},
     {n:'file_sertifikat', l:'Berkas sertifikat (gambar/PDF)', t:'file', r:true}], b => api('/guru/keahlian', {method:'POST', body:b}), muatUlang);
   k.append(bagian('Keahlian dan sertifikat', tabel(d.keahlian, [['Kategori', x => esc(x.nama_kategori)], ['Sertifikat', x => esc(x.nama_sertifikat)],
@@ -79,6 +75,77 @@ if (wajibPeran('pengajar')) { renderHeader('dash'); dashboard([
   k.append(bagian('Ketersediaan mengajar', tabel(d.ketersediaan, [['Hari', x => HARI[x.hari]], ['Jam', x => `${x.jam_mulai.slice(0, 5)} – ${x.jam_selesai.slice(0, 5)}`]],
     x => [['Hapus', () => jalankan('', () => api('/guru/ketersediaan/' + x.id_ketersediaan, {method:'DELETE'}), muatUlang)]]), tambahT));
 }}]); }
+
+const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const isoLokal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const daftarAnak = list => list.length
+  ? `<ol style="margin:4px 0 0 18px;font-size:13px">${list.map(a => `<li>${esc(a.nama_peserta)}${a.catatan_alergi ? ` <span class="meta">(alergi: ${esc(a.catatan_alergi)})</span>` : ''}</li>`).join('')}</ol>`
+  : '<p class="meta">Belum ada peserta.</p>';
+
+let tglDipilih = isoLokal(new Date()), bulanDilihat = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+async function renderKalender(k) {
+  const [sesi, catatanRows] = await Promise.all([ambil('/guru/jadwal'), ambil('/guru/catatan')]);
+  const catatan = Object.fromEntries(catatanRows.map(c => [c.tanggal, c.isi]));
+  const grid = h('<div class="dua" style="padding:0;gap:16px;align-items:start"></div>');
+  const kiri = h('<div class="panel"></div>'), kanan = h('<div></div>');
+  grid.append(kiri, kanan); k.append(grid);
+
+  const gambarKalender = () => {
+    const th = bulanDilihat.getFullYear(), bl = bulanDilihat.getMonth();
+    const geser = (bulanDilihat.getDay() + 6) % 7, jumlah = new Date(th, bl + 1, 0).getDate();
+    kiri.innerHTML = `<div class="kal-kepala"><button class="btn garis kecil" data-geser="-1" aria-label="Bulan sebelumnya">‹</button><h2>${BULAN[bl]} ${th}</h2><button class="btn garis kecil" data-geser="1" aria-label="Bulan berikutnya">›</button></div><div class="kal">${HARI.slice(1).map(n => `<span class="kal-hari">${n.slice(0, 3)}</span>`).join('')}${'<span></span>'.repeat(geser)}</div>`;
+    const kal = kiri.querySelector('.kal');
+    for (let i = 1; i <= jumlah; i++) {
+      const tgl = isoLokal(new Date(th, bl, i)), hariIni = sesi.filter(s => s.tanggal_kelas === tgl);
+      const b = h(`<button class="kal-tgl ${tgl === tglDipilih ? 'aktif' : ''}">${i}${hariIni.map(s => `<small class="${s.status_jadwal === 'dibatalkan' ? 'batal' : ''}">${esc(s.waktu_mulai.slice(0, 5))}</small>`).join('')}${catatan[tgl] ? '<i title="Ada catatan">✎</i>' : ''}</button>`);
+      b.onclick = () => { tglDipilih = tgl; gambarKalender(); gambarSamping(); };
+      kal.append(b);
+    }
+    kiri.querySelectorAll('[data-geser]').forEach(b => b.onclick = () => { bulanDilihat = new Date(th, bl + Number(b.dataset.geser), 1); gambarKalender(); });
+  };
+
+  const gambarSamping = () => {
+    const hariIni = sesi.filter(s => s.tanggal_kelas === tglDipilih);
+    const judul = new Date(tglDipilih + 'T00:00').toLocaleDateString('id-ID', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+    const panel = h(`<div class="panel"><h2>${esc(judul)}</h2>${hariIni.length ? '' : '<p class="meta">Tidak ada jadwal mengajar.</p>'}</div>`);
+    hariIni.forEach(s => {
+      const el = h(`<div style="padding:10px 0;border-bottom:1px dashed var(--garis)">
+        <b>${esc(s.waktu_mulai.slice(0, 5))}–${esc(s.waktu_selesai.slice(0, 5))}</b> ${lencana(s.status_jadwal)}<br>${esc(s.nama_kelas)}
+        <p class="meta">${esc(s.nama_batch)} · ${esc(s.topik)}</p>${s.catatan ? `<p class="meta">Info kelas: ${esc(s.catatan)}</p>` : ''}
+        <p style="font-size:13px;font-weight:600;margin-top:6px">Daftar anak (${s.peserta.length})</p>${daftarAnak(s.peserta)}
+        <button class="btn kecil garis" style="margin-top:8px">Absen dan progress</button></div>`);
+      el.querySelector('button').onclick = () => sesiModal(s.id_jadwal);
+      panel.append(el);
+    });
+    const note = h(`<div class="panel"><h2>Catatan saya</h2><textarea class="isian" rows="4" maxlength="2000" aria-label="Catatan" placeholder="Misal: siapkan loyang tambahan">${esc(catatan[tglDipilih] || '')}</textarea><button class="btn kecil" style="margin-top:10px">Simpan catatan</button></div>`);
+    note.querySelector('button').onclick = () => {
+      const isi = note.querySelector('textarea').value.trim(), tgl = tglDipilih;
+      jalankan('', () => api('/guru/catatan', {method:'PUT', body:{tanggal:tgl, isi}}), () => { catatan[tgl] = isi; gambarKalender(); });
+    };
+    kanan.replaceChildren(panel, note);
+  };
+  gambarKalender(); gambarSamping();
+}
+
+async function renderRekap(k) {
+  const [sesi, honor] = await Promise.all([ambil('/guru/rekap'), api('/guru/honor')]);
+  const anak = {}, bulan = {};
+  sesi.forEach(s => {
+    s.peserta.forEach(a => {
+      const r = anak[a.id_peserta] ||= {nama:a.nama_peserta, kelas:s.nama_kelas, jumlah:0, terakhir:s.tanggal_kelas};
+      r.jumlah++;
+    });
+    const b = s.tanggal_kelas.slice(0, 7);
+    bulan[b] = (bulan[b] || 0) + Number(s.jumlah_honor || 0);
+  });
+  const total = Object.values(bulan).reduce((a, b) => a + b, 0), maks = Math.max(1, ...Object.values(bulan));
+  k.append(h(`<div class="angka"><div>Total pendapatan<b>${rupiah(total)}</b></div><div>Sudah dibayar<b>${rupiah(honor.ringkasan.dibayar)}</b></div><div>Sesi selesai<b>${sesi.length}</b></div><div>Peserta diajar<b>${new Set(Object.values(anak).map(a => a.nama)).size}</b></div></div>`));
+  k.append(bagian('Pendapatan per bulan', h(`<div>${Object.keys(bulan).sort().reverse().map(b => `<div style="margin-bottom:8px"><div class="baris" style="border:0;padding:0"><span>${BULAN[Number(b.slice(5)) - 1]} ${b.slice(0, 4)}</span><b>${rupiah(bulan[b])}</b></div><div style="height:8px;border-radius:99px;background:var(--grad);width:${bulan[b] / maks * 100}%"></div></div>`).join('') || '<p class="meta">Belum ada sesi selesai.</p>'}</div>`)));
+  k.append(bagian('Riwayat mengajar', tabelUrut(sesi, [['Tanggal', x => esc(x.tanggal_kelas)], ['Kelas', x => esc(x.nama_kelas) + `<br><span class="meta">${esc(x.topik)}</span>`],
+    ['Peserta', x => x.peserta.map(a => esc(a.nama_peserta)).join(', ') || '-'], ['Honor', x => x.jumlah_honor ? rupiah(x.jumlah_honor) : '-'], ['Status honor', x => x.status_pembayaran ? lencana(x.status_pembayaran) : '-']])));
+  k.append(bagian('Siapa saja yang diajar', tabel(Object.values(anak).sort((a, b) => a.nama.localeCompare(b.nama)), [['Nama', x => esc(x.nama)], ['Kelas', x => esc(x.kelas)], ['Sesi', x => x.jumlah], ['Terakhir', x => esc(x.terakhir)]])));
+}
 
 async function sesiModal(id) {
   const {data: d} = await api('/guru/sesi/' + id), kotak = h('<div></div>');

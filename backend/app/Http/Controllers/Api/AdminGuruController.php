@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
-/** Admin: peninjauan guru, verifikasi keahlian, dan QC perubahan profil. */
 class AdminGuruController extends Controller
 {
     public function index(Request $request): JsonResponse
@@ -35,8 +34,8 @@ class AdminGuruController extends Controller
         $p->foto_url = Berkas::url($p->foto_profil);
         $p->cv_tersedia = (bool) $p->file_cv;
         unset($p->file_cv);
-        $keahlian = DB::table('keahlian_pengajar as k')->join('kategori_kelas as c', 'c.id_kategori', '=', 'k.id_kategori')
-            ->where('k.id_pengajar', $id)->get(['k.*', 'c.nama_kategori'])
+        $keahlian = DB::table('keahlian_pengajar as k')
+            ->where('k.id_pengajar', $id)->get(['k.*', 'k.kategori as nama_kategori'])
             ->map(fn ($r) => tap($r, fn ($x) => $x->file_sertifikat_url = Berkas::url($x->file_sertifikat)));
         return response()->json(['data' => [
             'profil' => $p, 'keahlian' => $keahlian,
@@ -44,7 +43,6 @@ class AdminGuruController extends Controller
         ]]);
     }
 
-    /** Unduh CV guru (privat, hanya admin). */
     public function cv(int $id)
     {
         $path = DB::table('profil_pengajar')->where('id_pengajar', $id)->value('file_cv');
@@ -81,8 +79,7 @@ class AdminGuruController extends Controller
         ]);
         $admin = $request->user();
         $k = DB::table('keahlian_pengajar as k')->join('profil_pengajar as p', 'p.id_pengajar', '=', 'k.id_pengajar')
-            ->join('kategori_kelas as c', 'c.id_kategori', '=', 'k.id_kategori')
-            ->where('k.id_keahlian', $id)->first(['p.id_pengguna', 'c.nama_kategori', 'k.status_verifikasi']);
+            ->where('k.id_keahlian', $id)->first(['p.id_pengguna', 'k.kategori as nama_kategori', 'k.status_verifikasi']);
         abort_if(! $k, 404, 'Keahlian tidak ditemukan.');
 
         DB::table('keahlian_pengajar')->where('id_keahlian', $id)->update($d + [
@@ -100,12 +97,11 @@ class AdminGuruController extends Controller
         $status = $request->query('status', 'menunggu');
         $baris = DB::table('pengajuan_perubahan_profil as x')->join('profil_pengajar as p', 'p.id_pengajar', '=', 'x.id_pengajar')
             ->join('pengguna as u', 'u.id_pengguna', '=', 'p.id_pengguna')->where('x.status_pengajuan', $status)
-            ->orderBy('x.tanggal_pengajuan')->get(['x.id_pengajuan', 'x.id_pengajar', 'u.nama_lengkap', 'x.data_perubahan', 'x.status_pengajuan', 'x.tanggal_pengajuan'])
+            ->orderByDesc('x.tanggal_pengajuan')->get(['x.id_pengajuan', 'x.id_pengajar', 'u.nama_lengkap', 'x.data_perubahan', 'x.status_pengajuan', 'x.tanggal_pengajuan'])
             ->map(fn ($r) => tap($r, fn ($x) => $x->data_perubahan = json_decode($x->data_perubahan, true)));
         return response()->json(['data' => $baris]);
     }
 
-    /** Disetujui: isi perubahan diterapkan ke profil guru. */
     public function prosesPerubahanProfil(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['status' => ['required', Rule::in(['disetujui', 'ditolak'])], 'catatan_admin' => ['nullable', 'string']]);

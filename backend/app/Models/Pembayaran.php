@@ -11,7 +11,6 @@ class Pembayaran extends Model
     protected $primaryKey = 'id_pembayaran';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_pembayaran', 'peran_admin'];
 
     protected $casts = [
@@ -19,8 +18,6 @@ class Pembayaran extends Model
         'tanggal_pembayaran' => 'datetime',
         'tanggal_verifikasi' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function adminVerifikator()
     {

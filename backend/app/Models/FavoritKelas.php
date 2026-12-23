@@ -11,14 +11,11 @@ class FavoritKelas extends Model
     protected $primaryKey = 'id_favorit';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_favorit'];
 
     protected $casts = [
         'tanggal_ditambahkan' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function kelas()
     {

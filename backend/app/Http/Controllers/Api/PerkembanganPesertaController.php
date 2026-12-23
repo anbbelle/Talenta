@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
 
 class PerkembanganPesertaController extends Controller
 {
-    // Memastikan jadwal merupakan kelas yang diajar oleh pengajar login
+
     private function cekAksesJadwal($idJadwal)
     {
         $pengguna = auth()->user();
@@ -33,7 +33,6 @@ class PerkembanganPesertaController extends Controller
             ->first();
     }
 
-    // Melihat seluruh perkembangan peserta dari kelas yang diajar
     public function index(): JsonResponse
     {
         $pengguna = auth()->user();
@@ -81,7 +80,6 @@ class PerkembanganPesertaController extends Controller
         ]);
     }
 
-    // Melihat perkembangan peserta berdasarkan jadwal
     public function indexByJadwal($idJadwal): JsonResponse
     {
         $jadwal = $this->cekAksesJadwal($idJadwal);
@@ -115,7 +113,6 @@ class PerkembanganPesertaController extends Controller
         ]);
     }
 
-    // Menambahkan perkembangan peserta
     public function store(Request $request, $idJadwal): JsonResponse
     {
         $jadwal = $this->cekAksesJadwal($idJadwal);
@@ -141,7 +138,6 @@ class PerkembanganPesertaController extends Controller
             ], 422);
         }
 
-        // Memastikan peserta terdaftar pada batch jadwal dan pemesanannya aktif
         $peserta = DB::table('peserta_kelas as pk')
             ->join('pemesanan as p', 'pk.id_pemesanan', '=', 'p.id_pemesanan')
             ->where('pk.id_peserta', $request->id_peserta)
@@ -182,7 +178,6 @@ class PerkembanganPesertaController extends Controller
         ], 201);
     }
 
-    // Mengubah perkembangan peserta
     public function update(Request $request, $idPerkembangan): JsonResponse
     {
         $perkembangan = DB::table('perkembangan_peserta')
@@ -261,7 +256,6 @@ class PerkembanganPesertaController extends Controller
         ]);
     }
 
-    // Menghapus perkembangan peserta
     public function destroy($idPerkembangan): JsonResponse
     {
         $perkembangan = DB::table('perkembangan_peserta')

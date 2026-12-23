@@ -11,14 +11,11 @@ class JadwalKelas extends Model
     protected $primaryKey = 'id_jadwal';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_jadwal', 'rentang', 'waktu_selesai', 'id_pengajar_efektif'];
 
     protected $casts = [
         'tanggal_kelas' => 'date:Y-m-d',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function batch()
     {

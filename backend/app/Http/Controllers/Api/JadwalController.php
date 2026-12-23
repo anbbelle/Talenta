@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class JadwalController extends Controller
 {
-    // Mengambil daftar jadwal milik pengajar yang login
+
     public function indexGuru(Request $request): JsonResponse
     {
         $profil = DB::table('profil_pengajar')
@@ -55,7 +55,6 @@ class JadwalController extends Controller
         return response()->json($jadwal);
     }
 
-    // Melihat detail jadwal pengajar
     public function showGuru(Request $request, int $id): JsonResponse
     {
         $profil = DB::table('profil_pengajar')
@@ -101,7 +100,6 @@ class JadwalController extends Controller
         ]);
     }
 
-    // Admin melihat seluruh jadwal
     public function indexAdmin(): JsonResponse
     {
         $jadwal = DB::table('jadwal_kelas as j')
@@ -124,7 +122,6 @@ class JadwalController extends Controller
         return response()->json($jadwal);
     }
 
-    // Pengajar mengubah status dan catatan jadwal
     public function ubahStatus(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([

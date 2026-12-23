@@ -11,7 +11,6 @@ class KeahlianPengajar extends Model
     protected $primaryKey = 'id_keahlian';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_keahlian'];
 
     protected $casts = [
@@ -20,16 +19,9 @@ class KeahlianPengajar extends Model
         'tanggal_peninjauan' => 'datetime',
     ];
 
-    // --- Relasi (dibuat dari foreign key) ---
-
     public function adminPeninjau()
     {
         return $this->belongsTo(Pengguna::class, 'id_admin_peninjau', 'id_pengguna');
-    }
-
-    public function kategori()
-    {
-        return $this->belongsTo(KategoriKelas::class, 'id_kategori', 'id_kategori');
     }
 
     public function pengajar()

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Kategori;
 use App\Http\Controllers\Controller;
 use App\Models\Kelas;
 use App\Models\ProfilPengajar;
@@ -11,11 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-/**
- * Kelas milik guru yang sedang masuk. Guru hanya bisa menyimpan 'draf' atau 'diarsipkan';
- * menerbitkan ('dipublikasikan') dilakukan admin setelah konsultasi (lihat KelasAdminController).
- * Aturan "pengajar harus terverifikasi di kategori ini" dijaga trigger database.
- */
 class KelasGuruController extends Controller
 {
     public function index(Request $request): JsonResponse
@@ -23,7 +19,7 @@ class KelasGuruController extends Controller
         $profil = $this->profil($request);
         return response()->json([
             'data' => Kelas::where('id_pengajar', $profil->id_pengajar)
-                ->with('kategori:id_kategori,nama_kategori')
+
                 ->withCount('rincianMateri')
                 ->orderByDesc('tanggal_dibuat')->get(),
         ]);
@@ -33,7 +29,7 @@ class KelasGuruController extends Controller
     {
         $profil = $this->profil($request);
         $data = $request->validate([
-            'id_kategori'      => ['required', 'integer', 'exists:kategori_kelas,id_kategori'],
+            'kategori'      => ['required', Rule::in(Kategori::SEMUA)],
             'nama_kelas'       => ['required', 'string', 'max:200'],
             'deskripsi'        => ['nullable', 'string'],
             'level'            => ['required', Rule::in(['dasar', 'menengah', 'lanjutan'])],
@@ -57,7 +53,7 @@ class KelasGuruController extends Controller
 
     public function show(Request $request, int $id): JsonResponse
     {
-        $kelas = $this->milik($request, $id)->load(['kategori', 'rincianMateri', 'opsiKelas']);
+        $kelas = $this->milik($request, $id)->load(['rincianMateri', 'opsiKelas']);
         return response()->json(['data' => $kelas]);
     }
 
@@ -65,7 +61,7 @@ class KelasGuruController extends Controller
     {
         $kelas = $this->milik($request, $id);
         $data = $request->validate([
-            'id_kategori'      => ['sometimes', 'integer', 'exists:kategori_kelas,id_kategori'],
+            'kategori'      => ['sometimes', Rule::in(Kategori::SEMUA)],
             'nama_kelas'       => ['sometimes', 'string', 'max:200'],
             'deskripsi'        => ['nullable', 'string'],
             'level'            => ['sometimes', Rule::in(['dasar', 'menengah', 'lanjutan'])],
@@ -83,7 +79,7 @@ class KelasGuruController extends Controller
             return $this->tolakBatchAktif();
         }
 
-        $kelas->update($data);   // slug sengaja tidak berubah agar tautan lama tetap berlaku
+        $kelas->update($data);
         return response()->json(['data' => $kelas->refresh()]);
     }
 
@@ -93,11 +89,9 @@ class KelasGuruController extends Controller
         if ($this->adaBatchAktif($kelas->id_kelas)) {
             return $this->tolakBatchAktif();
         }
-        $kelas->delete();   // soft delete (dihapus_pada)
+        $kelas->delete();
         return response()->json(['message' => 'Kelas dihapus.']);
     }
-
-    // ---------------------------------------------------------------
 
     private function profil(Request $request): ProfilPengajar
     {

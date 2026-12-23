@@ -11,14 +11,11 @@ class UlasanPengajar extends Model
     protected $primaryKey = 'id_ulasan';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_ulasan'];
 
     protected $casts = [
         'tanggal_ulasan' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function pemesanan()
     {

@@ -10,15 +10,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Murid: memesan batch, membayar, memantau kelas, membatalkan, mengajukan izin, dan mengulas. */
 class PemesananController extends Controller
 {
-    /**
-     * Membuat pemesanan + peserta dalam satu transaksi. Murid hanya memesan untuk dirinya sendiri:
-     * satu peserta, namanya selalu diambil dari akun (bukan dari kiriman klien), nomor telepon wajib.
-     * Kursi ditahan begitu peserta dimasukkan; kursi penuh dijawab 409 KURSI_PENUH oleh database.
-     * Harga dan batas bayar diisi trigger.
-     */
+
     public function store(Request $request): JsonResponse
     {
         $d = $request->validate([
@@ -54,7 +48,6 @@ class PemesananController extends Controller
         return response()->json(['data' => $pm], 201);
     }
 
-    /** Tujuan pembayaran (rekening bank dan gambar QRIS) yang diatur admin di tabel pengaturan. */
     public function infoPembayaran(): JsonResponse
     {
         $p = DB::table('pengaturan')->whereIn('kunci', ['bayar_bank', 'bayar_rekening', 'bayar_atas_nama', 'bayar_qris_gambar'])->pluck('nilai', 'kunci');
@@ -62,7 +55,7 @@ class PemesananController extends Controller
             'bank' => $p['bayar_bank'] ?? null,
             'nomor_rekening' => $p['bayar_rekening'] ?? null,
             'atas_nama' => $p['bayar_atas_nama'] ?? null,
-            'qris_gambar' => ($p['bayar_qris_gambar'] ?? null) ?: 'assets/qris.png',   // bawaan bila baris pengaturan belum ada
+            'qris_gambar' => ($p['bayar_qris_gambar'] ?? null) ?: 'assets/qris.png',
         ]]);
     }
 
@@ -93,7 +86,6 @@ class PemesananController extends Controller
         ]]);
     }
 
-    /** Unggah bukti pembayaran (jumlah selalu dihitung server dari total pemesanan). */
     public function bayar(Request $request, int $id): JsonResponse
     {
         $pm = $this->milik($request, $id);
@@ -108,7 +100,7 @@ class PemesananController extends Controller
         if (DB::table('pemesanan')->where('id_pemesanan', $id)->whereRaw('batas_waktu_pembayaran < now()')->exists()) {
             return response()->json(['message' => 'Batas waktu pembayaran sudah lewat.', 'kode' => 'KEDALUWARSA'], 409);
         }
-        // Satu pembayaran "hidup" per pemesanan (ux_pembayaran_hidup) -> 409 bila sudah ada yang menunggu verifikasi.
+
         DB::table('pembayaran')->insert([
             'id_pemesanan' => $id, 'metode_pembayaran' => $d['metode_pembayaran'], 'nama_bank_pengirim' => $d['nama_bank_pengirim'] ?? null,
             'jumlah_pembayaran' => $pm->total_harga, 'bukti_pembayaran' => Berkas::simpan($request->file('bukti'), 'bukti-bayar'),
@@ -117,17 +109,12 @@ class PemesananController extends Controller
         return response()->json(['message' => 'Bukti pembayaran terkirim. Menunggu verifikasi admin.'], 201);
     }
 
-    /** Perkiraan refund bila murid membatalkan hari ini. */
     public function estimasiRefund(Request $request, int $id): JsonResponse
     {
         $this->milik($request, $id);
         return response()->json(['data' => ['estimasi_refund' => (float) DB::selectOne('select fn_hitung_refund(?, ?) as v', [$id, 'murid'])->v]]);
     }
 
-    /**
-     * Belum ada pembayaran yang lunas atau menunggu: dibatalkan langsung tanpa refund.
-     * Selain itu: diajukan ke admin beserta rekening tujuan refund.
-     */
     public function batal(Request $request, int $id): JsonResponse
     {
         $pm = $this->milik($request, $id);
@@ -152,13 +139,12 @@ class PemesananController extends Controller
         if (empty($d['nomor_rekening_tujuan']) || empty($d['nama_bank_tujuan']) || empty($d['nama_pemilik_rekening'])) {
             return response()->json(['message' => 'Isi rekening tujuan refund (bank, nomor, dan nama pemilik).', 'kode' => 'REKENING_WAJIB'], 422);
         }
-        // Satu pembatalan hidup per pemesanan (ux_pembatalan_hidup) -> 409 bila sudah diajukan.
+
         DB::table('pembatalan_pemesanan')->insert($d + ['id_pemesanan' => $id, 'id_pengaju' => $request->user()->id_pengguna]);
         Notif::keAdmin('Pengajuan pembatalan', "Pemesanan {$pm->kode_pemesanan} diajukan batal.", 'pembatalan', '/admin/pembatalan');
         return response()->json(['message' => 'Pengajuan pembatalan terkirim ke admin.'], 201);
     }
 
-    /** Murid berhalangan hadir di satu sesi. Admin menyetujui dan mengatur susulan. */
     public function izin(Request $request, int $id): JsonResponse
     {
         $this->milik($request, $id);
@@ -166,7 +152,7 @@ class PemesananController extends Controller
             'id_jadwal' => ['required', 'integer'], 'alasan' => ['required', 'string', 'max:1000'],
             'bukti' => array_merge(['nullable'], Berkas::DOKUMEN),
         ]);
-        // Kepemilikan pemesanan di batch sesi ini dijaga trigger (fn_reschedule_cek_pengaju).
+
         DB::table('pengajuan_reschedule')->insert([
             'id_jadwal' => $d['id_jadwal'], 'id_pemesanan' => $id, 'id_pengaju' => $request->user()->id_pengguna, 'jenis_pengaju' => 'murid',
             'alasan' => $d['alasan'], 'bukti_pendukung' => Berkas::simpan($request->file('bukti'), 'bukti-izin'),
@@ -175,7 +161,6 @@ class PemesananController extends Controller
         return response()->json(['message' => 'Pengajuan izin terkirim ke admin.'], 201);
     }
 
-    /** Satu ulasan per pemesanan; hanya setelah kelas selesai (dijaga trigger). */
     public function ulasan(Request $request, int $id): JsonResponse
     {
         $this->milik($request, $id);
@@ -183,8 +168,6 @@ class PemesananController extends Controller
         DB::table('ulasan_pengajar')->insert(['id_pemesanan' => $id] + $d);
         return response()->json(['message' => 'Terima kasih atas ulasan Anda.'], 201);
     }
-
-    // ---------------------------------------------------------------
 
     private function dasar()
     {

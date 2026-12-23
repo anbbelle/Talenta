@@ -11,15 +11,12 @@ class PembayaranHonorPengajar extends Model
     protected $primaryKey = 'id_pembayaran_honor';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_pembayaran_honor', 'peran_admin', 'id_pengajar'];
 
     protected $casts = [
         'jumlah_honor' => 'decimal:2',
         'tanggal_pembayaran' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function adminPemroses()
     {

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
 
 class PembatalanController extends Controller
 {
-    // Mengirim notifikasi
+
     private function kirimNotifikasi(
         int $idPengguna,
         string $judul,
@@ -30,7 +30,6 @@ class PembatalanController extends Controller
         ]);
     }
 
-    // Mengambil nilai pengaturan
     private function ambilPengaturan(string $kunci, float $default = 0): float
     {
         $nilai = DB::table('pengaturan')
@@ -40,7 +39,6 @@ class PembatalanController extends Controller
         return $nilai !== null ? (float) $nilai : $default;
     }
 
-    // Menghitung jumlah refund
     private function hitungRefund(int $idBatch, float $jumlahPembayaran): array
     {
         $tanggalMulai = DB::table('jadwal_kelas')
@@ -85,7 +83,6 @@ class PembatalanController extends Controller
         ];
     }
 
-    // Melihat riwayat pembatalan milik murid
     public function indexMurid(Request $request): JsonResponse
     {
         $pengguna = $request->user();
@@ -114,7 +111,6 @@ class PembatalanController extends Controller
         ]);
     }
 
-    // Murid mengajukan pembatalan pesanan
     public function store(Request $request, int $id): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -222,7 +218,6 @@ class PembatalanController extends Controller
         }
     }
 
-    // Admin melihat seluruh pengajuan pembatalan
     public function indexAdmin(): JsonResponse
     {
         $data = DB::table('pembatalan_pemesanan as pp')
@@ -250,7 +245,6 @@ class PembatalanController extends Controller
         ]);
     }
 
-    // Admin menyetujui atau menolak pembatalan
     public function review(Request $request, int $id): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -394,7 +388,6 @@ class PembatalanController extends Controller
         }
     }
 
-    // Admin memproses refund
     public function prosesRefund(Request $request, int $id): JsonResponse
     {
         $validator = Validator::make($request->all(), [

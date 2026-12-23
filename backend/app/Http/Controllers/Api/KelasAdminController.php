@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Kategori;
 use App\Http\Controllers\Controller;
 use App\Models\Kelas;
 use App\Support\Audit;
@@ -11,7 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-/** Admin: membuat, melihat, mengubah, dan menerbitkan kelas. */
 class KelasAdminController extends Controller
 {
     public function index(Request $request): JsonResponse
@@ -20,7 +20,7 @@ class KelasAdminController extends Controller
             'status' => ['nullable', Rule::in(['draf', 'dipublikasikan', 'diarsipkan'])],
         ])['status'] ?? null;
 
-        $query = Kelas::with(['kategori:id_kategori,nama_kategori', 'pengajar:id_pengajar,id_pengguna', 'pengajar.pengguna:id_pengguna,nama_lengkap'])
+        $query = Kelas::with(['pengajar:id_pengajar,id_pengguna', 'pengajar.pengguna:id_pengguna,nama_lengkap'])
             ->withCount('rincianMateri')
             ->withCount(['opsiKelas as opsi_aktif_count' => fn ($q) => $q->where('status_opsi', 'aktif')]);
         if ($status) {
@@ -29,10 +29,9 @@ class KelasAdminController extends Controller
         return response()->json($query->orderByDesc('tanggal_dibuat')->paginate(20));
     }
 
-    /** Detail lengkap untuk pengelolaan: materi, opsi (beserta proyeksi margin), dan batch. */
     public function show(int $id): JsonResponse
     {
-        $kelas = Kelas::with(['kategori', 'pengajar:id_pengajar,id_pengguna', 'pengajar.pengguna:id_pengguna,nama_lengkap'])->findOrFail($id);
+        $kelas = Kelas::with(['pengajar:id_pengajar,id_pengguna', 'pengajar.pengguna:id_pengguna,nama_lengkap'])->findOrFail($id);
         $opsi = DB::table('opsi_kelas as o')->leftJoin('v_proyeksi_margin_opsi as v', 'v.id_opsi', '=', 'o.id_opsi')
             ->where('o.id_kelas', $id)->orderBy('o.tipe_kelas')
             ->get(['o.*', 'v.total_honor', 'v.markup_kuota_min_persen', 'v.markup_kuota_maks_persen', 'v.rugi_di_kuota_min']);
@@ -44,7 +43,6 @@ class KelasAdminController extends Controller
         ]]);
     }
 
-    /** Admin membuat kelas untuk seorang guru (setelah konsultasi garis besar course). */
     public function store(Request $request): JsonResponse
     {
         $d = $request->validate(['id_pengajar' => ['required', 'integer', 'exists:profil_pengajar,id_pengajar']] + $this->aturan());
@@ -56,7 +54,7 @@ class KelasAdminController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $kelas = Kelas::findOrFail($id);
-        // id_pengajar boleh diubah admin; database menolaknya bila masih ada sesi terjadwal.
+
         $d = $request->validate(['id_pengajar' => ['sometimes', 'integer', 'exists:profil_pengajar,id_pengajar']] + $this->aturan(true));
         $kelas->update($d);
         Audit::catat($request->user()->id_pengguna, 'Ubah kelas', $kelas->nama_kelas, 'kelas', $id);
@@ -87,7 +85,7 @@ class KelasAdminController extends Controller
     {
         $w = $sebagian ? 'sometimes' : 'required';
         return [
-            'id_kategori'      => [$w, 'integer', 'exists:kategori_kelas,id_kategori'],
+            'kategori'      => [$w, Rule::in(Kategori::SEMUA)],
             'nama_kelas'       => [$w, 'string', 'max:200'],
             'deskripsi'        => ['nullable', 'string'],
             'level'            => [$w, Rule::in(['dasar', 'menengah', 'lanjutan'])],

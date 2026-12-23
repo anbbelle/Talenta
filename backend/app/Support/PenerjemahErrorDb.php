@@ -2,23 +2,14 @@
 
 namespace App\Support;
 
-/**
- * Menerjemahkan error PostgreSQL (SQLSTATE + teks pesan) menjadi respons API.
- * Murni PHP, tanpa ketergantungan Laravel, jadi mudah diuji.
- *
- * Kontrak dari 02_fungsi_view_trigger.sql:
- *   23514 + HINT 'KURSI_PENUH' -> kursi batch penuh
- *   P0001                      -> aturan bisnis (pesan Indonesia dari trigger/fungsi)
- */
 class PenerjemahErrorDb
 {
-    /** Pesan ramah untuk constraint unik yang sering muncul. */
+
     private const PESAN_UNIK = [
         'ux_pengguna_email'                  => 'Email sudah terdaftar.',
-        'kategori_kelas_nama_kategori_key'   => 'Nama kategori sudah ada.',
         'kelas_slug_key'                     => 'Slug kelas sudah dipakai.',
         'profil_pengajar_id_pengguna_key'    => 'Pengguna ini sudah punya profil tutor.',
-        'keahlian_pengajar_id_pengajar_id_kategori_key' => 'Keahlian di kategori ini sudah diajukan.',
+        'keahlian_pengajar_id_pengajar_kategori_key' => 'Keahlian di kategori ini sudah diajukan.',
         'favorit_kelas_id_pengguna_id_kelas_key' => 'Kelas ini sudah ada di favorit.',
         'ux_pemesanan_aktif_murid_batch'     => 'Anda sudah punya pemesanan aktif di batch ini.',
         'ux_pembayaran_hidup'                => 'Pembayaran untuk pemesanan ini sudah ada.',
@@ -26,16 +17,11 @@ class PenerjemahErrorDb
         'ux_pembatalan_hidup'                => 'Pembatalan untuk pemesanan ini sudah diajukan.',
     ];
 
-    /** Pesan ramah untuk constraint exclusion (jadwal bentrok). */
     private const PESAN_EXCLUDE = [
         'ex_jadwal_guru_bentrok'          => 'Jadwal tutor bentrok dengan sesi lain.',
         'ex_ketersediaan_tumpang_tindih'  => 'Jam ketersediaan tumpang tindih dengan yang sudah ada.',
     ];
 
-    /**
-     * @return array{status:int,kode:string,pesan:string,constraint:?string}|null
-     *         null = bukan error yang kita kenali (biarkan jadi 500).
-     */
     public static function terjemahkan(string $sqlstate, string $infoPesan): ?array
     {
         $teks       = self::ambilPesan($infoPesan);
@@ -76,7 +62,6 @@ class PenerjemahErrorDb
         return null;
     }
 
-    /** Baris pertama setelah "ERROR:" (tanpa DETAIL/HINT/CONTEXT). */
     private static function ambilPesan(string $info): string
     {
         $baris = preg_split('/\R/', trim($info));

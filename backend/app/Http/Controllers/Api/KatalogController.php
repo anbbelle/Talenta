@@ -8,14 +8,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Katalog publik: kelas dan guru yang aktif. */
 class KatalogController extends Controller
 {
-    // Menampilkan daftar kelas
+
     public function index(Request $request): JsonResponse
     {
         $f = $request->validate([
-            'kategori' => ['nullable', 'integer'],
+            'kategori' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Kategori::SEMUA)],
             'kota'     => ['nullable', 'string', 'max:100'],
             'level'    => ['nullable', 'in:dasar,menengah,lanjutan'],
             'tipe'     => ['nullable', 'in:tatap_muka,online'],
@@ -27,7 +26,7 @@ class KatalogController extends Controller
             ->select(
                 'kelas.id_kelas',
                 'kelas.id_pengajar',
-                'kelas.id_kategori',
+                'kelas.kategori',
                 'kelas.nama_kelas',
                 'kelas.slug',
                 'kelas.level',
@@ -43,14 +42,13 @@ class KatalogController extends Controller
                     $q->where('status_opsi', 'aktif')
             ], 'harga_paket')
             ->with([
-                'kategori:id_kategori,nama_kategori',
                 'pengajar:id_pengajar,id_pengguna,foto_profil',
                 'pengajar.pengguna:id_pengguna,nama_lengkap',
             ])
             ->where('kelas.status_kelas', 'dipublikasikan');
 
         if (!empty($f['kategori'])) {
-            $query->where('kelas.id_kategori', $f['kategori']);
+            $query->where('kelas.kategori', $f['kategori']);
         }
 
         if (!empty($f['level'])) {
@@ -74,11 +72,9 @@ class KatalogController extends Controller
         );
     }
 
-    // Menampilkan detail kelas
     public function show(string $slug): JsonResponse
     {
         $kelas = Kelas::with([
-            'kategori:id_kategori,nama_kategori',
             'pengajar:id_pengajar,id_pengguna,biografi,pendidikan,pengalaman_tahun,kota,foto_profil',
             'pengajar.pengguna:id_pengguna,nama_lengkap',
             'rincianMateri' => fn ($q) =>
@@ -137,11 +133,10 @@ class KatalogController extends Controller
         ]);
     }
 
-    // Menampilkan daftar guru aktif
     public function guru(Request $request): JsonResponse
     {
         $f = $request->validate([
-            'kategori' => ['nullable', 'integer'],
+            'kategori' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\Kategori::SEMUA)],
             'kota' => ['nullable', 'string', 'max:100'],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
@@ -153,7 +148,7 @@ class KatalogController extends Controller
                         ->from('keahlian_pengajar as k')
                         ->whereColumn('k.id_pengajar', 'p.id_pengajar')
                         ->where('k.status_verifikasi', 'terverifikasi')
-                        ->where('k.id_kategori', $f['kategori'])
+                        ->where('k.kategori', $f['kategori'])
                 )
             )
             ->when(!empty($f['kota']), fn ($q) =>
@@ -168,7 +163,6 @@ class KatalogController extends Controller
         return response()->json($baris);
     }
 
-    // Menampilkan detail guru
     public function guruDetail(int $id): JsonResponse
     {
         $g = $this->guruAktif()
@@ -190,7 +184,6 @@ class KatalogController extends Controller
                 'guru' => $g,
 
                 'keahlian' => DB::table('keahlian_pengajar as k')
-                    ->join('kategori_kelas as c', 'c.id_kategori', '=', 'k.id_kategori')
                     ->where('k.id_pengajar', $id)
                     ->where('k.status_verifikasi', 'terverifikasi')
                     ->where(fn ($q) =>
@@ -198,13 +191,12 @@ class KatalogController extends Controller
                             ->orWhere('k.masa_berlaku', '>=', now()->toDateString())
                     )
                     ->get([
-                        'c.nama_kategori',
+                        'k.kategori as nama_kategori',
                         'k.nama_sertifikat',
                         'k.lembaga_penerbit'
                     ]),
 
                 'kelas' => DB::table('kelas as k')
-                    ->join('kategori_kelas as c', 'c.id_kategori', '=', 'k.id_kategori')
                     ->where('k.id_pengajar', $id)
                     ->where('k.status_kelas', 'dipublikasikan')
                     ->whereNull('k.dihapus_pada')
@@ -214,7 +206,8 @@ class KatalogController extends Controller
                         k.slug,
                         k.level,
                         k.kota,
-                        c.nama_kategori,
+                        k.gambar_kelas,
+                        k.kategori as nama_kategori,
                         (
                             select min(harga_paket)
                             from opsi_kelas o
@@ -227,7 +220,6 @@ class KatalogController extends Controller
         ]);
     }
 
-    // Mengambil guru aktif dengan keahlian terverifikasi
     private function guruAktif()
     {
         return DB::table('profil_pengajar as p')
@@ -273,7 +265,6 @@ class KatalogController extends Controller
             ");
     }
 
-    // Membantu pencarian menggunakan LIKE
     private function suka(string $teks): string
     {
         return '%' . addcslashes($teks, '%_\\') . '%';

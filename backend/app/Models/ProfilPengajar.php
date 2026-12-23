@@ -11,7 +11,6 @@ class ProfilPengajar extends Model
     protected $primaryKey = 'id_pengajar';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_pengajar', 'peran_pengajar', 'peran_admin'];
 
     protected $casts = [
@@ -19,8 +18,6 @@ class ProfilPengajar extends Model
         'tanggal_pendaftaran' => 'datetime',
         'tanggal_peninjauan' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function adminPeninjau()
     {

@@ -11,11 +11,7 @@ class KetersediaanPengajar extends Model
     protected $primaryKey = 'id_ketersediaan';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_ketersediaan'];
-
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function pengajar()
     {

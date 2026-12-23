@@ -1,26 +1,8 @@
--- =====================================================================
--- 02_fungsi_view_trigger.sql  |  Platform Baking Class  |  diuji di PostgreSQL 16
--- Fungsi, trigger, dan view. Jalankan setelah 01_skema.sql.
---   psql -d nama_database -f 02_fungsi_view_trigger.sql
---
--- Kontrak untuk backend:
---  * Kursi penuh  -> trigger melempar error SQLSTATE 23514 (HINT 'KURSI_PENUH').
---  * Pelanggaran aturan bisnis lain -> SQLSTATE P0001 dengan pesan Indonesia.
---  * Scheduler memanggil fn_kedaluwarsakan_pemesanan, fn_tutup_pendaftaran_batch,
---    fn_batalkan_batch_kurang_kuota, dan fn_buat_pengingat_jadwal (mis. tiap jam).
--- =====================================================================
-
--- =====================================================================
--- A. FUNGSI BANTU
--- =====================================================================
-
 CREATE FUNCTION fn_pengaturan_angka(p_kunci text) RETURNS numeric
 LANGUAGE sql STABLE AS $f$
     SELECT nilai::numeric FROM pengaturan WHERE kunci = p_kunci;
 $f$;
 
--- Guru boleh mengajar kategori jika profil aktif dan keahlian terverifikasi
--- serta belum melewati masa berlaku pada tanggal yang dicek.
 CREATE FUNCTION fn_guru_boleh_mengajar(
     p_pengajar bigint, p_kategori bigint, p_tanggal date DEFAULT current_date
 ) RETURNS boolean
@@ -37,13 +19,6 @@ LANGUAGE sql STABLE AS $f$
     );
 $f$;
 
--- =====================================================================
--- B. REFUND
--- =====================================================================
--- p_sumber:
---   murid  -> sesuai kebijakan di tabel pengaturan (berdasar jarak ke sesi pertama)
---   guru   -> proporsional sesi yang belum terlaksana (guru batal tanpa pengganti)
---   sistem -> 100% dari yang sudah dibayar (batch dibatalkan sebelum berjalan)
 CREATE FUNCTION fn_hitung_refund(
     p_pemesanan bigint, p_sumber text DEFAULT 'murid', p_tanggal date DEFAULT current_date
 ) RETURNS numeric
@@ -65,7 +40,7 @@ BEGIN
     FROM pembayaran WHERE id_pemesanan = p_pemesanan AND status_pembayaran = 'lunas';
 
     IF v_dibayar = 0 THEN
-        RETURN 0;                                   -- belum bayar: tanpa refund
+        RETURN 0;
     END IF;
 
     IF p_sumber = 'sistem' THEN
@@ -81,7 +56,7 @@ BEGIN
         SELECT min(tanggal_kelas) INTO v_mulai
         FROM jadwal_kelas
         WHERE id_batch = v_batch AND status_jadwal IN ('terjadwal','selesai');
-        v_hari := COALESCE(v_mulai - p_tanggal, 36500);   -- belum ada jadwal = masih lama
+        v_hari := COALESCE(v_mulai - p_tanggal, 36500);
         IF v_hari >= fn_pengaturan_angka('refund_penuh_min_hari') THEN
             RETURN v_dibayar;
         ELSIF v_hari >= fn_pengaturan_angka('refund_sebagian_min_hari') THEN
@@ -94,11 +69,6 @@ BEGIN
 END;
 $f$;
 
--- =====================================================================
--- C. TRIGGER: KATALOG DAN JADWAL
--- =====================================================================
-
--- Guru pemilik kelas harus terverifikasi di kategori kelas dan belum kedaluwarsa.
 CREATE FUNCTION fn_kelas_cek_guru() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -116,7 +86,6 @@ CREATE TRIGGER trg_kelas_cek_guru
     BEFORE INSERT OR UPDATE OF id_pengajar, id_kategori ON kelas
     FOR EACH ROW EXECUTE FUNCTION fn_kelas_cek_guru();
 
--- Guru kelas tidak boleh diganti selama masih ada sesi terjadwal.
 CREATE FUNCTION fn_kelas_kunci_guru() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -136,7 +105,6 @@ CREATE TRIGGER trg_kelas_kunci_guru
     BEFORE UPDATE OF id_pengajar ON kelas
     FOR EACH ROW EXECUTE FUNCTION fn_kelas_kunci_guru();
 
--- Durasi materi tidak boleh diubah selama ada sesi terjadwal yang memakainya.
 CREATE FUNCTION fn_materi_kunci_durasi() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -153,7 +121,6 @@ CREATE TRIGGER trg_materi_kunci_durasi
     BEFORE UPDATE OF durasi_menit ON rincian_materi
     FOR EACH ROW EXECUTE FUNCTION fn_materi_kunci_durasi();
 
--- Batch baru hanya boleh dibuat jika keahlian guru pemilik masih berlaku.
 CREATE FUNCTION fn_batch_cek_guru() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -174,8 +141,6 @@ CREATE TRIGGER trg_batch_cek_guru
     BEFORE INSERT ON batch_kelas
     FOR EACH ROW EXECUTE FUNCTION fn_batch_cek_guru();
 
--- Mengisi waktu_selesai dan id_pengajar_efektif pada jadwal, memvalidasi materi
--- dan guru pengganti. Kolom rentang (generated) dihitung setelah trigger ini.
 CREATE FUNCTION fn_jadwal_hitung() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -219,7 +184,6 @@ CREATE TRIGGER trg_jadwal_hitung
     BEFORE INSERT OR UPDATE ON jadwal_kelas
     FOR EACH ROW EXECUTE FUNCTION fn_jadwal_hitung();
 
--- Semua sesi terlaksana -> batch selesai dan pemesanan aktif menjadi selesai.
 CREATE FUNCTION fn_jadwal_selesai() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -240,12 +204,6 @@ CREATE TRIGGER trg_jadwal_selesai
     FOR EACH ROW WHEN (NEW.status_jadwal IS DISTINCT FROM OLD.status_jadwal)
     EXECUTE FUNCTION fn_jadwal_selesai();
 
--- =====================================================================
--- D. TRIGGER: PEMESANAN DAN PEMBAYARAN
--- =====================================================================
-
--- Pemesanan hanya untuk batch yang masih dibuka. Mengisi snapshot harga,
--- batas waktu bayar, dan kode pemesanan jika belum diisi backend.
 CREATE FUNCTION fn_pemesanan_cek() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -276,9 +234,6 @@ CREATE TRIGGER trg_pemesanan_cek
     BEFORE INSERT ON pemesanan
     FOR EACH ROW EXECUTE FUNCTION fn_pemesanan_cek();
 
--- Penjaga kursi: kuota batch dikunci (FOR UPDATE) lalu dihitung ulang, sehingga
--- dua pemesanan bersamaan tidak bisa sama-sama lolos (anti oversell).
--- Kursi terpakai = peserta pada pemesanan menunggu_pembayaran / aktif / selesai.
 CREATE FUNCTION fn_peserta_kuota() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -297,7 +252,7 @@ BEGIN
     SELECT o.kuota_maksimal INTO v_maks
     FROM batch_kelas b JOIN opsi_kelas o ON o.id_opsi = b.id_opsi
     WHERE b.id_batch = v_batch
-    FOR UPDATE OF b;                                   -- kunci baris batch
+    FOR UPDATE OF b;
 
     SELECT count(*) INTO v_terpakai
     FROM peserta_kelas pk
@@ -316,7 +271,6 @@ CREATE TRIGGER trg_peserta_kuota
     BEFORE INSERT ON peserta_kelas
     FOR EACH ROW EXECUTE FUNCTION fn_peserta_kuota();
 
--- Pembayaran lunas/ditolak (saat dibuat maupun diverifikasi) wajib mencatat admin dan waktunya.
 CREATE FUNCTION fn_pembayaran_verifikasi() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -334,7 +288,6 @@ CREATE TRIGGER trg_pembayaran_verifikasi
     FOR EACH ROW WHEN (NEW.status_pembayaran IN ('lunas','ditolak'))
     EXECUTE FUNCTION fn_pembayaran_verifikasi();
 
--- Pembayaran lunas (dibuat langsung lunas atau diverifikasi) -> pemesanan menjadi aktif.
 CREATE FUNCTION fn_pembayaran_lunas() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -348,7 +301,6 @@ CREATE TRIGGER trg_pembayaran_lunas
     FOR EACH ROW WHEN (NEW.status_pembayaran = 'lunas')
     EXECUTE FUNCTION fn_pembayaran_lunas();
 
--- Honor hanya untuk sesi selesai, atas nama guru yang mengajar (snapshot honor).
 CREATE FUNCTION fn_honor_isi() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -375,8 +327,6 @@ CREATE TRIGGER trg_honor_isi
     BEFORE INSERT ON pembayaran_honor_pengajar
     FOR EACH ROW EXECUTE FUNCTION fn_honor_isi();
 
--- Sesi selesai -> tagihan honor dibuat otomatis berstatus 'menunggu' (menunggu admin).
--- Barisnya langsung muncul di v_antrean_persetujuan (jenis 'honor'). Aman dipicu berulang.
 CREATE FUNCTION fn_honor_buat() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -391,7 +341,6 @@ CREATE TRIGGER trg_honor_buat
     FOR EACH ROW WHEN (NEW.status_jadwal = 'selesai')
     EXECUTE FUNCTION fn_honor_buat();
 
--- Honor hanya diproses atau dibayar oleh admin; tanggal bayar terisi otomatis.
 CREATE FUNCTION fn_honor_proses() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -409,7 +358,6 @@ CREATE TRIGGER trg_honor_proses
     FOR EACH ROW WHEN (NEW.status_pembayaran IN ('diproses','dibayar'))
     EXECUTE FUNCTION fn_honor_proses();
 
--- Honor dibayar -> notifikasi untuk guru penerima.
 CREATE FUNCTION fn_honor_notifikasi() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -428,7 +376,6 @@ CREATE TRIGGER trg_honor_notifikasi
     FOR EACH ROW WHEN (NEW.status_pembayaran = 'dibayar')
     EXECUTE FUNCTION fn_honor_notifikasi();
 
--- Pembayaran lunas, refund selesai, dan honor dibayar tidak boleh diubah/dihapus.
 CREATE FUNCTION fn_kunci_final() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -460,11 +407,6 @@ CREATE TRIGGER trg_kunci_honor
     BEFORE UPDATE OR DELETE ON pembayaran_honor_pengajar
     FOR EACH ROW EXECUTE FUNCTION fn_kunci_final();
 
--- =====================================================================
--- E. TRIGGER: PELAKSANAAN, PENGAJUAN, ULASAN
--- =====================================================================
-
--- Peserta harus terdaftar di batch yang sama dengan jadwal.
 CREATE FUNCTION fn_cek_peserta_batch() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -487,8 +429,6 @@ CREATE TRIGGER trg_perkembangan_cek_peserta
     BEFORE INSERT OR UPDATE OF id_jadwal, id_peserta ON perkembangan_peserta
     FOR EACH ROW EXECUTE FUNCTION fn_cek_peserta_batch();
 
--- Pengaju harus sesuai jenis_pengaju: murid pemilik pemesanan di batch jadwal,
--- atau guru yang mengajar sesi tersebut.
 CREATE FUNCTION fn_reschedule_cek_pengaju() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -528,8 +468,6 @@ CREATE TRIGGER trg_reschedule_cek_pengaju
     BEFORE INSERT ON pengajuan_reschedule
     FOR EACH ROW EXECUTE FUNCTION fn_reschedule_cek_pengaju();
 
--- Guru melapor berhalangan -> semua admin aktif langsung dapat notifikasi,
--- tanpa menunggu admin membuka antrean. Hanya untuk pengajuan guru.
 CREATE FUNCTION fn_pengajuan_guru_notif_admin() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -559,7 +497,6 @@ CREATE TRIGGER trg_pengajuan_guru_notif_admin
     FOR EACH ROW WHEN (NEW.jenis_pengaju = 'guru')
     EXECUTE FUNCTION fn_pengajuan_guru_notif_admin();
 
--- Ulasan hanya untuk pemesanan yang sudah selesai.
 CREATE FUNCTION fn_ulasan_cek() RETURNS trigger
 LANGUAGE plpgsql AS $f$
 BEGIN
@@ -574,16 +511,6 @@ CREATE TRIGGER trg_ulasan_cek
     BEFORE INSERT ON ulasan_pengajar
     FOR EACH ROW EXECUTE FUNCTION fn_ulasan_cek();
 
--- =====================================================================
--- F. GURU BERHALANGAN
--- =====================================================================
--- Admin menyelesaikan laporan guru berhalangan (hanya pengajuan jenis_pengaju = guru):
---   guru_pengganti -> sesi diberi guru pengganti (p_id_pengganti wajib)
---   reschedule     -> sesi lama dijadwalkan ulang ke sesi baru (p_id_jadwal_baru wajib,
---                     sesi baru dibuat lebih dulu di batch yang sama)
---   batal          -> sesi dibatalkan (refund diproses terpisah lewat pembatalan_pemesanan)
--- Murid terdampak (pemesanan aktif di batch) menerima notifikasi.
--- Izin murid TIDAK memakai fungsi ini: admin menyetujui dan mengisi id_jadwal_baru manual.
 CREATE FUNCTION fn_selesaikan_guru_berhalangan(
     p_id_pengajuan   bigint,
     p_id_admin       bigint,
@@ -655,10 +582,6 @@ BEGIN
 END;
 $f$;
 
--- Pratinjau ganti guru massal (tidak mengubah data): sesi 'terjadwal' milik guru lama
--- dari p_dari sampai p_sampai (NULL = semua yang akan datang), dan apakah p_pengganti
--- bisa mengambilnya. bisa = false bila pengganti belum terverifikasi di kategori sesi
--- atau jadwalnya bentrok (kolom masalah menjelaskan). di_luar_ketersediaan hanya informatif.
 CREATE FUNCTION fn_cek_ganti_guru_mendatang(
     p_pengajar_lama bigint,
     p_pengganti     bigint,
@@ -711,14 +634,6 @@ LANGUAGE sql STABLE AS $f$
     ORDER BY h.s_tgl, h.s_mulai;
 $f$;
 
--- Guru berhalangan beberapa hari: satu pengajuan menyelesaikan SEMUA sesi 'terjadwal'
--- milik guru itu, mulai tanggal sesi yang dilaporkan sampai p_sampai (NULL = seterusnya),
--- dengan satu guru pengganti. Semua atau tidak sama sekali: bila ada sesi yang tidak bisa
--- diambil pengganti (kategori/bentrok), seluruhnya ditolak dan semua masalahnya disebut
--- (periksa dulu dengan fn_cek_ganti_guru_mendatang). Pemilik kelas tidak berubah, hanya
--- id_pengajar_pengganti per sesi, sehingga honor otomatis ke pengganti.
--- Pengajuan guru lain yang masih menunggu untuk sesi-sesi tersebut ikut diselesaikan.
--- Murid terdampak dan guru pengganti mendapat notifikasi. Mengembalikan jumlah sesi.
 CREATE FUNCTION fn_ganti_guru_semua_sesi_mendatang(
     p_id_pengajuan bigint,
     p_id_admin     bigint,
@@ -827,13 +742,6 @@ BEGIN
 END;
 $f$;
 
--- =====================================================================
--- G. PROSES OTOMATIS (dipanggil scheduler)
--- =====================================================================
-
--- Pemesanan lewat batas bayar menjadi kedaluwarsa dan kursi dilepas
--- (kursi hanya dihitung untuk status menunggu_pembayaran/aktif/selesai).
--- Pemesanan yang buktinya masih menunggu verifikasi admin tidak disentuh.
 CREATE FUNCTION fn_kedaluwarsakan_pemesanan() RETURNS int
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -850,8 +758,6 @@ BEGIN
 END;
 $f$;
 
--- Batch yang batas pendaftarannya lewat dan memenuhi kuota minimum ditutup
--- (dibuka -> berjalan). Batch ditunda selama masih ada bukti bayar yang menunggu.
 CREATE FUNCTION fn_tutup_pendaftaran_batch() RETURNS int
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -871,9 +777,6 @@ BEGIN
 END;
 $f$;
 
--- Batch di bawah kuota minimum saat batas pendaftaran lewat dibatalkan, sesinya
--- dibatalkan, dan pembayaran direfund (pembatalan sistem + pengembalian_dana).
--- Ditunda selama masih ada bukti bayar yang menunggu verifikasi.
 CREATE FUNCTION fn_batalkan_batch_kurang_kuota() RETURNS int
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -926,8 +829,6 @@ BEGIN
 END;
 $f$;
 
--- Pengingat jadwal untuk murid dan guru, p_hari_ke_depan hari sebelum sesi.
--- Aman dipanggil berulang: pengingat untuk sesi yang sama tidak digandakan.
 CREATE FUNCTION fn_buat_pengingat_jadwal(p_hari_ke_depan int DEFAULT 1) RETURNS int
 LANGUAGE plpgsql AS $f$
 DECLARE
@@ -967,11 +868,6 @@ BEGIN
 END;
 $f$;
 
--- =====================================================================
--- H. VIEW
--- =====================================================================
-
--- Ringkasan kelas: jumlah pertemuan dan rating (hanya ulasan yang tampil).
 CREATE VIEW v_kelas_ringkas AS
 SELECT k.id_kelas, k.nama_kelas, k.status_kelas,
        (SELECT count(*) FROM rincian_materi r WHERE r.id_kelas = k.id_kelas) AS jumlah_pertemuan,
@@ -986,7 +882,6 @@ LEFT JOIN LATERAL (
     WHERE o.id_kelas = k.id_kelas AND ul.status_ulasan = 'tampil'
 ) u ON true;
 
--- Kursi dan tanggal batch.
 CREATE VIEW v_batch_ringkas AS
 SELECT b.id_batch, b.id_opsi, o.id_kelas, b.nama_batch, b.status_batch, b.batas_pendaftaran,
        o.kuota_minimum, o.kuota_maksimal,
@@ -1006,7 +901,6 @@ LEFT JOIN LATERAL (
     FROM jadwal_kelas WHERE id_batch = b.id_batch AND status_jadwal IN ('terjadwal','selesai')
 ) j ON true;
 
--- Pemesanan dengan total harga dan total yang sudah dibayar lunas.
 CREATE VIEW v_pemesanan_ringkas AS
 SELECT pm.id_pemesanan, pm.id_pengguna, pm.id_batch, pm.kode_pemesanan, pm.status_pemesanan,
        pm.harga_satuan,
@@ -1018,8 +912,6 @@ SELECT pm.id_pemesanan, pm.id_pengguna, pm.id_batch, pm.kode_pemesanan, pm.statu
            AS total_dibayar
 FROM pemesanan pm;
 
--- Proyeksi margin per opsi kelas pada kuota minimum dan maksimum.
--- markup (%) = (pendapatan - total honor) / total honor x 100.
 CREATE VIEW v_proyeksi_margin_opsi AS
 WITH x AS (
     SELECT o.id_opsi, o.id_kelas, o.tipe_kelas, o.honor_per_pertemuan, o.harga_paket,
@@ -1038,7 +930,6 @@ SELECT id_opsi, id_kelas, tipe_kelas, jumlah_pertemuan, honor_per_pertemuan, har
        (harga_paket * kuota_minimum < honor_per_pertemuan * jumlah_pertemuan) AS rugi_di_kuota_min
 FROM x;
 
--- Sesi yang jatuh di luar jam ketersediaan guru (informatif, tidak memblokir).
 CREATE VIEW v_jadwal_di_luar_ketersediaan AS
 SELECT j.id_jadwal, j.id_batch, j.id_pengajar_efektif AS id_pengajar,
        j.tanggal_kelas, j.waktu_mulai, j.waktu_selesai
@@ -1052,7 +943,6 @@ WHERE j.status_jadwal IN ('terjadwal','selesai')
         AND k.jam_selesai >= j.waktu_selesai
   );
 
--- Antrean persetujuan admin: 8 jenis yang masih menunggu.
 CREATE VIEW v_antrean_persetujuan AS
 SELECT 'pendaftaran_guru'::text AS jenis, pr.id_pengajar AS id_data,
        pr.tanggal_pendaftaran AS tanggal_pengajuan, u.nama_lengkap AS ringkasan
@@ -1092,7 +982,6 @@ SELECT 'honor', h.id_pembayaran_honor, j.tanggal_kelas::timestamptz, 'Sesi ' || 
 FROM pembayaran_honor_pengajar h JOIN jadwal_kelas j ON j.id_jadwal = h.id_jadwal
 WHERE h.status_pembayaran IN ('menunggu','diproses');
 
--- Tracker murid: timeline pertemuan per peserta (jadwal, kehadiran, progress terbaru).
 CREATE VIEW v_tracker_murid AS
 SELECT pm.id_pengguna, pm.id_pemesanan, pk.id_peserta, pk.nama_peserta, pm.id_batch,
        r.urutan_pertemuan, r.topik, r.produk_praktik,
@@ -1111,7 +1000,6 @@ LEFT JOIN LATERAL (
 ) pp ON true
 WHERE pm.status_pemesanan IN ('aktif','selesai');
 
--- Laporan per batch: pemasukan, honor dibayar, refund selesai, dan profit.
 CREATE VIEW v_laporan_batch AS
 SELECT b.id_batch, b.nama_batch, o.id_kelas, k.nama_kelas, b.status_batch,
        (SELECT count(*) FROM peserta_kelas pk JOIN pemesanan pm ON pm.id_pemesanan = pk.id_pemesanan
@@ -1138,49 +1026,3 @@ CROSS JOIN LATERAL (
     JOIN pemesanan pm ON pm.id_pemesanan = bt.id_pemesanan
     WHERE pm.id_batch = b.id_batch AND rf.status_refund = 'selesai'
 ) d;
-
--- =====================================================================
--- I. KETERANGAN OBJEK (dipakai untuk dokumentasi)
--- =====================================================================
-COMMENT ON FUNCTION fn_pengaturan_angka(text) IS 'Membaca nilai angka dari tabel pengaturan';
-COMMENT ON FUNCTION fn_guru_boleh_mengajar(bigint, bigint, date) IS 'Guru aktif dengan keahlian terverifikasi dan belum kedaluwarsa di kategori itu';
-COMMENT ON FUNCTION fn_hitung_refund(bigint, text, date) IS 'Menghitung refund: murid (kebijakan pengaturan), guru (proporsional sesi tersisa), sistem (100%)';
-COMMENT ON FUNCTION fn_selesaikan_guru_berhalangan(bigint, bigint, text, bigint, bigint, text) IS 'Admin menyelesaikan laporan guru berhalangan (pengganti, reschedule, atau batal) dan memberi notifikasi murid; hanya untuk guru';
-COMMENT ON FUNCTION fn_cek_ganti_guru_mendatang(bigint, bigint, date, date) IS 'Pratinjau ganti guru massal: sesi terjadwal guru lama, apakah pengganti bisa mengambilnya (kategori, bentrok), tanpa mengubah data';
-COMMENT ON FUNCTION fn_ganti_guru_semua_sesi_mendatang(bigint, bigint, bigint, date, text) IS 'Admin mengganti guru berhalangan di semua sesi terjadwal (dari sesi yang dilaporkan sampai tanggal akhir) dengan satu pengganti; semua atau tidak sama sekali; notifikasi murid dan pengganti';
-COMMENT ON FUNCTION fn_kedaluwarsakan_pemesanan() IS 'Scheduler: pemesanan lewat batas bayar menjadi kedaluwarsa dan kursi dilepas';
-COMMENT ON FUNCTION fn_tutup_pendaftaran_batch() IS 'Scheduler: menutup pendaftaran batch (dibuka menjadi berjalan) bila kuota minimum terpenuhi dan tidak ada bukti bayar tertunda';
-COMMENT ON FUNCTION fn_batalkan_batch_kurang_kuota() IS 'Scheduler: membatalkan batch di bawah kuota minimum dan membuat refund sistem, setelah bukti bayar tertunda selesai';
-COMMENT ON FUNCTION fn_buat_pengingat_jadwal(int) IS 'Scheduler: notifikasi pengingat jadwal untuk murid dan guru';
-
-COMMENT ON VIEW v_kelas_ringkas IS 'Jumlah pertemuan dan rating rata-rata kelas';
-COMMENT ON VIEW v_batch_ringkas IS 'Kursi terpakai, sisa kursi, tanggal mulai dan selesai batch';
-COMMENT ON VIEW v_pemesanan_ringkas IS 'Pemesanan dengan total harga dan total dibayar';
-COMMENT ON VIEW v_proyeksi_margin_opsi IS 'Markup opsi kelas di kuota minimum dan maksimum, dengan penanda rugi_di_kuota_min';
-COMMENT ON VIEW v_jadwal_di_luar_ketersediaan IS 'Sesi di luar jam ketersediaan guru (informatif)';
-COMMENT ON VIEW v_antrean_persetujuan IS 'Antrean admin: 8 jenis pengajuan yang menunggu';
-COMMENT ON VIEW v_tracker_murid IS 'Timeline pertemuan per peserta: jadwal, kehadiran, progress';
-COMMENT ON VIEW v_laporan_batch IS 'Pemasukan, honor dibayar, refund selesai, dan profit per batch';
-
-COMMENT ON TRIGGER trg_kelas_cek_guru ON kelas IS 'Guru pemilik harus terverifikasi di kategori kelas';
-COMMENT ON TRIGGER trg_kelas_kunci_guru ON kelas IS 'Guru kelas terkunci selama ada sesi terjadwal';
-COMMENT ON TRIGGER trg_materi_kunci_durasi ON rincian_materi IS 'Durasi materi terkunci selama ada sesi terjadwal';
-COMMENT ON TRIGGER trg_batch_cek_guru ON batch_kelas IS 'Batch baru hanya jika keahlian guru masih berlaku';
-COMMENT ON TRIGGER trg_jadwal_hitung ON jadwal_kelas IS 'Mengisi waktu_selesai dan id_pengajar_efektif, validasi materi dan guru pengganti';
-COMMENT ON TRIGGER trg_jadwal_selesai ON jadwal_kelas IS 'Semua sesi terlaksana: batch dan pemesanan menjadi selesai';
-COMMENT ON TRIGGER trg_pemesanan_cek ON pemesanan IS 'Batch harus dibuka; mengisi snapshot harga, batas bayar, kode pemesanan';
-COMMENT ON TRIGGER trg_peserta_kuota ON peserta_kelas IS 'Penjaga kursi dengan lock batch; error 23514 jika penuh';
-COMMENT ON TRIGGER trg_pembayaran_verifikasi ON pembayaran IS 'Verifikasi wajib mencatat admin dan waktu';
-COMMENT ON TRIGGER trg_pembayaran_lunas ON pembayaran IS 'Pembayaran lunas mengaktifkan pemesanan';
-COMMENT ON TRIGGER trg_honor_isi ON pembayaran_honor_pengajar IS 'Honor hanya untuk sesi selesai; mengisi id_pengajar dan snapshot honor';
-COMMENT ON TRIGGER trg_honor_buat ON jadwal_kelas IS 'Sesi selesai: tagihan honor dibuat otomatis berstatus menunggu admin';
-COMMENT ON TRIGGER trg_honor_proses ON pembayaran_honor_pengajar IS 'Honor diproses atau dibayar hanya oleh admin; tanggal bayar terisi otomatis';
-COMMENT ON TRIGGER trg_honor_notifikasi ON pembayaran_honor_pengajar IS 'Honor dibayar: notifikasi untuk guru penerima';
-COMMENT ON TRIGGER trg_kunci_pembayaran ON pembayaran IS 'Pembayaran lunas tidak boleh diubah atau dihapus';
-COMMENT ON TRIGGER trg_kunci_refund ON pengembalian_dana IS 'Refund selesai tidak boleh diubah atau dihapus';
-COMMENT ON TRIGGER trg_kunci_honor ON pembayaran_honor_pengajar IS 'Honor dibayar tidak boleh diubah atau dihapus';
-COMMENT ON TRIGGER trg_kehadiran_cek_peserta ON kehadiran IS 'Peserta harus terdaftar di batch jadwal';
-COMMENT ON TRIGGER trg_perkembangan_cek_peserta ON perkembangan_peserta IS 'Peserta harus terdaftar di batch jadwal';
-COMMENT ON TRIGGER trg_reschedule_cek_pengaju ON pengajuan_reschedule IS 'Pengaju sesuai jenis_pengaju (murid pemilik pemesanan atau guru pengajar sesi)';
-COMMENT ON TRIGGER trg_pengajuan_guru_notif_admin ON pengajuan_reschedule IS 'Guru melapor berhalangan: notifikasi ke semua admin aktif';
-COMMENT ON TRIGGER trg_ulasan_cek ON ulasan_pengajar IS 'Ulasan hanya untuk pemesanan selesai';

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
-    /** Pendaftaran akun murid. Guru mendaftar lewat alur terpisah (tahap 2). */
+
     public function register(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -21,11 +21,10 @@ class AuthController extends Controller
             'nomor_telepon' => ['required', 'string', 'max:30'],
         ]);
 
-        // Email duplikat ditolak database (ux_pengguna_email) dan diterjemahkan jadi 409.
         $pengguna = Pengguna::create([
             'nama_lengkap'  => $data['nama_lengkap'],
             'email'         => mb_strtolower($data['email']),
-            'kata_sandi'    => $data['kata_sandi'],   // di-hash otomatis oleh cast 'hashed'
+            'kata_sandi'    => $data['kata_sandi'],
             'nomor_telepon' => $data['nomor_telepon'] ?? null,
             'peran'         => 'murid',
         ]);
@@ -80,7 +79,6 @@ class AuthController extends Controller
         return response()->json(['pengguna' => $isi]);
     }
 
-    /** Ubah nama dan nomor telepon akun sendiri. Email dan peran tidak bisa diubah dari sini. */
     public function ubahSaya(Request $request): JsonResponse
     {
         $data = $request->validate([

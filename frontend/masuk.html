@@ -149,7 +149,7 @@ async function tambahSertif() {
 
   d.innerHTML = `
     <label style="margin-top:0">Kategori</label>
-    <select class="isian" name="keahlian[${i}][id_kategori]" data-w>
+    <select class="isian" name="keahlian[${i}][kategori]" data-w>
       ${kategori.map(k => `<option value="${k.id_kategori}">${esc(k.nama_kategori)}</option>`).join('')}
     </select>
 
@@ -249,7 +249,6 @@ async function kirim(form, path, galat) {
       pengajar: 'dashboard-guru.html'
     };
 
-    // Tutor baru langsung ke profil untuk melihat status peninjauan.
     location.href = path === '/daftar-guru' ? 'dashboard-guru.html#profil' : (tujuan[r.pengguna.peran] || 'index.html');
 
   } catch (e) {

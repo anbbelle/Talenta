@@ -13,8 +13,6 @@ class Pengaturan extends Model
     protected $keyType = 'string';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = [];
-
 
 }

@@ -37,34 +37,40 @@ const HALAMAN = [
   const rows = await ambil('/admin/kelas');
   const buat = h('<button class="btn kecil">+ Buat kelas</button>');
   buat.onclick = async () => formModal('Buat kelas', [{n:'id_pengajar', l:'Tutor', t:'select', o:await guruAktif(), r:true},
-    {n:'id_kategori', l:'Kategori', t:'select', o:(await ambil('/admin/kategori')).map(c => [c.id_kategori, c.nama_kategori]), r:true}, {n:'nama_kelas', l:'Nama kelas', r:true},
+    {n:'kategori', l:'Kategori', t:'select', o:(await ambil('/admin/kategori')).map(c => [c.id_kategori, c.nama_kategori]), r:true}, {n:'nama_kelas', l:'Nama kelas', r:true},
     {n:'level', l:'Level', t:'select', o:[['dasar', 'Dasar'], ['menengah', 'Menengah'], ['lanjutan', 'Lanjutan']], r:true},
     {n:'tipe_pelaksanaan', l:'Tipe', t:'select', o:[['tatap_muka', 'Tatap muka'], ['online', 'Online']], r:true},
     {n:'kota', l:'Kota'}, {n:'nama_lokasi', l:'Nama lokasi'}, {n:'alamat_lengkap', l:'Alamat', t:'textarea'}, {n:'deskripsi', l:'Deskripsi', t:'textarea'}],
     b => api('/admin/kelas', {method:'POST', body:b}), muatUlang);
-  k.append(bagian('Semua kelas', tabel(rows, [['Kelas', x => esc(x.nama_kelas)], ['Tutor', x => esc(x.pengajar?.pengguna?.nama_lengkap)], ['Kategori', x => esc(x.kategori?.nama_kategori)],
+  k.append(bagian('Semua kelas', tabel(rows, [['Kelas', x => esc(x.nama_kelas)], ['Tutor', x => esc(x.pengajar?.pengguna?.nama_lengkap)], ['Kategori', x => esc(x.kategori)],
     ['Status', x => lencana(x.status_kelas)], ['Materi', x => x.rincian_materi_count], ['Opsi aktif', x => x.opsi_aktif_count]],
     x => [['Kelola', () => kelola(x.id_kelas)], x.status_kelas === 'dipublikasikan' ? ['Arsipkan', () => jalankan('Arsipkan kelas?', () => patch(`/admin/kelas/${x.id_kelas}/status`, {status_kelas:'diarsipkan'}), muatUlang)]
       : ['Terbitkan', () => jalankan('Terbitkan kelas?', () => patch(`/admin/kelas/${x.id_kelas}/status`, {status_kelas:'dipublikasikan'}), muatUlang)]]), buat));
 }},
 {id:'pembayaran', judul:'Pembayaran', render: async k => {
-  k.append(bagian('Menunggu verifikasi', tabel(await ambil('/admin/pembayaran'), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Metode', x => esc(x.metode_pembayaran)],
+  k.append(bagian('Menunggu verifikasi', tabelUrut(await ambil('/admin/pembayaran'), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Metode', x => esc(x.metode_pembayaran)],
     ['Jumlah', x => rupiah(x.jumlah_pembayaran)], ['Bukti', x => link(x.bukti_pembayaran)]],
-    x => [['Lunas', () => jalankan(`Terima pembayaran ${x.kode_pemesanan}?`, () => patch('/admin/pembayaran/' + x.id_pembayaran, {status:'lunas'}), muatUlang)],
+    x => [['Lunas', () => konfirmasiLunas(x)],
           ['Tolak', () => catat('Tolak pembayaran', 'Peserta akan diminta mengunggah ulang.', b => patch('/admin/pembayaran/' + x.id_pembayaran, {status:'ditolak', catatan_verifikasi:b.catatan_verifikasi}), 'catatan_verifikasi')]])));
+  const riwayat = [];
+  for (const st of ['lunas', 'ditolak']) riwayat.push(...await ambil('/admin/pembayaran', {status:st}));
+  riwayat.sort((a, b) => new Date(b.tanggal_verifikasi || 0) - new Date(a.tanggal_verifikasi || 0));
+  k.append(bagian('Riwayat pembayaran', tabelUrut(riwayat, [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Jumlah', x => rupiah(x.jumlah_pembayaran)],
+    ['Status', x => lencana(x.status_pembayaran)], ['Diverifikasi', x => x.tanggal_verifikasi ? esc(new Date(x.tanggal_verifikasi).toLocaleString('id-ID')) : '-'],
+    ['Oleh', x => esc(x.nama_admin || '-')], ['Bukti', x => link(x.bukti_pembayaran)]])));
 }},
 {id:'refund', judul:'Pembatalan dan refund', render: async k => {
-  k.append(bagian('Pengajuan pembatalan', tabel(await ambil('/admin/pembatalan'), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Alasan', x => esc(x.alasan_pembatalan)],
+  k.append(bagian('Pengajuan pembatalan', tabelUrut(await ambil('/admin/pembatalan'), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)], ['Alasan', x => esc(x.alasan_pembatalan)],
     ['Rekening', x => esc(`${x.nama_bank_tujuan || ''} ${x.nomor_rekening_tujuan || ''}`)], ['Estimasi refund', x => rupiah(x.estimasi_refund)]],
     x => [['Setujui', () => jalankan(`Setujui pembatalan? Refund ${rupiah(x.estimasi_refund)}.`, () => patch('/admin/pembatalan/' + x.id_pembatalan, {status:'disetujui'}), muatUlang)],
           ['Tolak', () => catat('Tolak pembatalan', '', b => patch('/admin/pembatalan/' + x.id_pembatalan, {status:'ditolak', catatan_admin:b.catatan_admin}))]])));
-  for (const st of ['menunggu', 'diproses']) k.append(bagian('Refund ' + st, tabel(await ambil('/admin/refund', {status:st}), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)],
+  for (const st of ['menunggu', 'diproses']) k.append(bagian('Refund ' + st, tabelUrut(await ambil('/admin/refund', {status:st}), [['Kode', x => esc(x.kode_pemesanan)], ['Peserta', x => esc(x.nama_murid)],
     ['Jumlah', x => rupiah(x.jumlah_refund)], ['Sumber', x => esc(x.sumber === 'guru' ? 'tutor' : x.sumber)], ['Rekening', x => esc(`${x.nama_bank_tujuan || ''} ${x.nomor_rekening_tujuan || ''} a.n. ${x.nama_pemilik_rekening || ''}`)]],
     x => [st === 'menunggu' ? ['Proses', () => jalankan('', () => api('/admin/refund/' + x.id_refund, {method:'POST', body:{status:'diproses'}}), muatUlang)] : null,
           ['Selesai', () => formModal('Refund selesai', [{n:'status', t:'hidden', v:'selesai'}, {n:'bukti', l:'Bukti transfer', t:'file'}], b => api('/admin/refund/' + x.id_refund, {method:'POST', body:b}), muatUlang)]].filter(Boolean))));
 }},
 {id:'honor', judul:'Honor tutor', render: async k => {
-  for (const st of ['menunggu', 'diproses']) k.append(bagian('Honor ' + st, tabel(await ambil('/admin/honor', {status:st}), [['Tutor', x => esc(x.nama_guru)], ['Kelas', x => esc(x.nama_kelas)], ['Tanggal', x => esc(x.tanggal_kelas)],
+  for (const st of ['menunggu', 'diproses']) k.append(bagian('Honor ' + st, tabelUrut(await ambil('/admin/honor', {status:st}), [['Tutor', x => esc(x.nama_guru)], ['Kelas', x => esc(x.nama_kelas)], ['Tanggal', x => esc(x.tanggal_kelas)],
     ['Honor', x => rupiah(x.jumlah_honor)], ['Rekening', x => esc(`${x.nama_bank || ''} ${x.nomor_rekening || ''} a.n. ${x.nama_pemilik_rekening || ''}`)]],
     x => [st === 'menunggu' ? ['Proses', () => jalankan('', () => api('/admin/honor/' + x.id_pembayaran_honor, {method:'POST', body:{status:'diproses'}}), muatUlang)] : null,
           ['Dibayar', () => formModal('Honor dibayar', [{n:'status', t:'hidden', v:'dibayar'}, {n:'nomor_referensi', l:'Nomor referensi transfer'}, {n:'bukti', l:'Bukti transfer', t:'file'}],
@@ -89,7 +95,7 @@ const HALAMAN = [
 {id:'laporan', judul:'Laporan', render: async k => {
   const d = await ambil('/admin/laporan'), t = d.total;
   k.append(h(`<div class="angka"><div>Pemasukan<b>${rupiah(t.pemasukan)}</b></div><div>Honor dibayar<b>${rupiah(t.honor_dibayar)}</b></div><div>Refund selesai<b>${rupiah(t.refund_selesai)}</b></div><div>Profit<b>${rupiah(t.profit)}</b></div></div>`));
-  // Satu baris per kelas: angka dari semua batch kelas itu dijumlahkan.
+
   const kolom = ['peserta_aktif', 'pemasukan', 'honor_dibayar', 'refund_selesai', 'profit'], perKelas = {};
   d.per_batch.forEach(b => {
     const r = perKelas[b.id_kelas] ||= {nama_kelas:b.nama_kelas, ...Object.fromEntries(kolom.map(c => [c, 0]))};
@@ -107,7 +113,6 @@ const HALAMAN = [
     x => [['Sembunyikan', () => jalankan('Sembunyikan ulasan ini?', () => patch('/admin/ulasan/' + x.id_ulasan, {status_ulasan:'disembunyikan'}), muatUlang)]])));
 }}];
 
-// Beberapa halaman digabung jadi satu menu; di dalamnya dipilih lewat tombol kecil.
 const dipilih = {};
 function gabung(id, judul, anak) {
   return {id, judul, render: async k => {
@@ -132,6 +137,22 @@ if (wajibPeran('admin')) { renderHeader('dash'); dashboard([
   gabung('keuangan', 'Keuangan', [['pembayaran', 'Pembayaran'], ['refund', 'Pembatalan dan refund'], ['honor', 'Honor tutor']]),
   satu('laporan'),
 ]); }
+
+function konfirmasiLunas(x) {
+  const kotak = h(`<div>
+    <div class="baris"><span>Kode</span><b>${esc(x.kode_pemesanan)}</b></div>
+    <div class="baris"><span>Peserta</span><b>${esc(x.nama_murid)}</b></div>
+    <div class="baris"><span>Jumlah</span><b>${rupiah(x.jumlah_pembayaran)}</b></div>
+    <div class="baris"><span>Metode</span><b>${esc(x.metode_pembayaran.replace(/_/g, ' '))}</b></div>
+    <div class="baris"><span>Bukti</span>${link(x.bukti_pembayaran)}</div>
+    <label><input type="checkbox"> Bukti sudah dicek dan dana sudah masuk rekening</label>
+    <button class="btn blok" style="margin-top:16px" disabled>Lanjutkan</button></div>`);
+  const cek = kotak.querySelector('input'), tmb = kotak.querySelector('button');
+  cek.onchange = () => tmb.disabled = !cek.checked;
+  tmb.onclick = () => jalankan(`Konfirmasi ke-2: setujui ${x.kode_pemesanan} sebesar ${rupiah(x.jumlah_pembayaran)}? Tindakan ini tidak bisa dibatalkan.`,
+    () => api('/admin/pembayaran/' + x.id_pembayaran, {method:'PATCH', body:{status:'lunas'}}), () => { tutupModal(); muatUlang(); });
+  modal('Setujui pembayaran (konfirmasi 1 dari 2)', kotak);
+}
 
 async function unduhCVGuru(id) {
   try {

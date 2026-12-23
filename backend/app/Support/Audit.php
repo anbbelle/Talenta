@@ -4,7 +4,6 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\DB;
 
-/** Mencatat aksi admin ke riwayat_aktivitas_admin. */
 class Audit
 {
     public static function catat(int $idAdmin, string $aktivitas, ?string $deskripsi = null, ?string $tabel = null, ?int $idData = null): void

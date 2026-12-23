@@ -11,29 +11,27 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Admin: antrean persetujuan, verifikasi pembayaran, pembatalan, refund, honor, dan laporan. */
 class AdminTransaksiController extends Controller
 {
     public function antrean(): JsonResponse
     {
-        return response()->json(['data' => DB::table('v_antrean_persetujuan')->orderBy('tanggal_pengajuan')->get()]);
+        return response()->json(['data' => DB::table('v_antrean_persetujuan')->orderByRaw('tanggal_pengajuan desc nulls last')->get()]);
     }
-
-    // ---- Pembayaran -----------------------------------------------------
 
     public function pembayaran(Request $request): JsonResponse
     {
         $status = $request->query('status', 'menunggu_verifikasi');
         $baris = DB::table('pembayaran as p')->join('pemesanan as pm', 'pm.id_pemesanan', '=', 'p.id_pemesanan')
             ->join('pengguna as u', 'u.id_pengguna', '=', 'pm.id_pengguna')->where('p.status_pembayaran', $status)
-            ->orderBy('p.tanggal_pembayaran')
+            ->leftJoin('pengguna as a', 'a.id_pengguna', '=', 'p.id_admin_verifikator')
+            ->orderByDesc($status === 'menunggu_verifikasi' ? 'p.tanggal_pembayaran' : 'p.tanggal_verifikasi')->orderByDesc('p.id_pembayaran')
             ->get(['p.id_pembayaran', 'p.id_pemesanan', 'pm.kode_pemesanan', 'pm.status_pemesanan', 'u.nama_lengkap as nama_murid',
-                   'p.metode_pembayaran', 'p.nama_bank_pengirim', 'p.jumlah_pembayaran', 'p.bukti_pembayaran', 'p.status_pembayaran', 'p.tanggal_pembayaran'])
+                   'p.metode_pembayaran', 'p.nama_bank_pengirim', 'p.jumlah_pembayaran', 'p.bukti_pembayaran', 'p.status_pembayaran', 'p.tanggal_pembayaran',
+                   'p.tanggal_verifikasi', 'a.nama_lengkap as nama_admin', 'p.catatan_verifikasi'])
             ->map(fn ($r) => tap($r, fn ($x) => $x->bukti_pembayaran = Berkas::url($x->bukti_pembayaran)));
         return response()->json(['data' => $baris]);
     }
 
-    /** Lunas -> database otomatis mengaktifkan pemesanan. Ditolak -> murid mengunggah ulang. */
     public function verifikasiPembayaran(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['status' => ['required', Rule::in(['lunas', 'ditolak'])], 'catatan_verifikasi' => ['nullable', 'string']]);
@@ -62,21 +60,18 @@ class AdminTransaksiController extends Controller
         return response()->json(['message' => 'Pembayaran diverifikasi.']);
     }
 
-    // ---- Pembatalan -----------------------------------------------------
-
     public function pembatalan(Request $request): JsonResponse
     {
         $status = $request->query('status', 'menunggu');
         $baris = DB::table('pembatalan_pemesanan as b')->join('pemesanan as pm', 'pm.id_pemesanan', '=', 'b.id_pemesanan')
             ->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'pm.id_pengguna')->where('b.status_pembatalan', $status)
-            ->orderBy('b.tanggal_pengajuan')
+            ->orderByDesc('b.tanggal_pengajuan')
             ->get(['b.id_pembatalan', 'b.id_pemesanan', 'pm.kode_pemesanan', 'u.nama_lengkap as nama_murid', 'b.alasan_pembatalan',
                    'b.nama_bank_tujuan', 'b.nomor_rekening_tujuan', 'b.nama_pemilik_rekening', 'b.status_pembatalan', 'b.tanggal_pengajuan'])
             ->map(fn ($r) => tap($r, fn ($x) => $x->estimasi_refund = (float) DB::selectOne('select fn_hitung_refund(?, ?, ?::date) as v', [$x->id_pemesanan, 'murid', substr($x->tanggal_pengajuan, 0, 10)])->v));
         return response()->json(['data' => $baris]);
     }
 
-    /** Disetujui: pemesanan dibatalkan dan (bila sudah bayar) refund dibuat menurut kebijakan pada tanggal pengajuan. */
     public function prosesPembatalan(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['status' => ['required', Rule::in(['disetujui', 'ditolak'])], 'catatan_admin' => ['nullable', 'string']]);
@@ -111,20 +106,17 @@ class AdminTransaksiController extends Controller
         return response()->json(['message' => 'Pembatalan diproses.', 'jumlah_refund' => $hasil]);
     }
 
-    // ---- Refund ---------------------------------------------------------
-
     public function refund(Request $request): JsonResponse
     {
         $status = $request->query('status', 'menunggu');
         $baris = DB::table('pengembalian_dana as r')->join('pembatalan_pemesanan as b', 'b.id_pembatalan', '=', 'r.id_pembatalan')
             ->join('pemesanan as pm', 'pm.id_pemesanan', '=', 'b.id_pemesanan')->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'pm.id_pengguna')
-            ->where('r.status_refund', $status)->orderBy('b.tanggal_pengajuan')
+            ->where('r.status_refund', $status)->orderByDesc('b.tanggal_pengajuan')->orderByDesc('r.id_refund')
             ->get(['r.id_refund', 'pm.kode_pemesanan', 'u.nama_lengkap as nama_murid', 'r.jumlah_refund', 'r.sumber', 'r.status_refund',
                    'b.nama_bank_tujuan', 'b.nomor_rekening_tujuan', 'b.nama_pemilik_rekening']);
         return response()->json(['data' => $baris]);
     }
 
-    /** menunggu -> diproses -> selesai (bukti transfer opsional). Setelah selesai data terkunci. */
     public function prosesRefund(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['status' => ['required', Rule::in(['diproses', 'selesai', 'ditolak'])], 'bukti' => array_merge(['nullable'], Berkas::DOKUMEN)]);
@@ -150,8 +142,6 @@ class AdminTransaksiController extends Controller
         return response()->json(['message' => 'Refund diperbarui.']);
     }
 
-    // ---- Honor ----------------------------------------------------------
-
     public function honor(Request $request): JsonResponse
     {
         $status = $request->query('status', 'menunggu');
@@ -159,13 +149,12 @@ class AdminTransaksiController extends Controller
             ->join('profil_pengajar as p', 'p.id_pengajar', '=', 'h.id_pengajar')->join('pengguna as u', 'u.id_pengguna', '=', 'p.id_pengguna')
             ->join('batch_kelas as b', 'b.id_batch', '=', 'j.id_batch')->join('opsi_kelas as o', 'o.id_opsi', '=', 'b.id_opsi')
             ->join('kelas as k', 'k.id_kelas', '=', 'o.id_kelas')
-            ->where('h.status_pembayaran', $status)->orderBy('j.tanggal_kelas')
+            ->where('h.status_pembayaran', $status)->orderByDesc('j.tanggal_kelas')->orderByDesc('h.id_pembayaran_honor')
             ->get(['h.id_pembayaran_honor', 'u.nama_lengkap as nama_guru', 'p.nama_bank', 'p.nomor_rekening', 'p.nama_pemilik_rekening',
                    'k.nama_kelas', 'b.nama_batch', 'j.tanggal_kelas', 'h.jumlah_honor', 'h.status_pembayaran', 'h.nomor_referensi']);
         return response()->json(['data' => $baris]);
     }
 
-    /** menunggu -> diproses -> dibayar. Guru diberi notifikasi oleh trigger saat dibayar. */
     public function prosesHonor(Request $request, int $id): JsonResponse
     {
         $d = $request->validate([
@@ -188,8 +177,6 @@ class AdminTransaksiController extends Controller
         Audit::catat($admin->id_pengguna, 'Proses honor', $d['status'], 'pembayaran_honor_pengajar', $id);
         return response()->json(['message' => 'Honor diperbarui.']);
     }
-
-    // ---- Laporan --------------------------------------------------------
 
     public function laporan(): JsonResponse
     {

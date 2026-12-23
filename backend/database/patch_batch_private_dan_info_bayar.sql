@@ -1,11 +1,3 @@
--- =====================================================================
--- PATCH: (1) batch private untuk opsi "individu", (2) info rekening & QRIS
--- Aman dijalankan berulang kali (idempoten). Tidak menghapus data apa pun.
---   psql -U postgres -d NAMA_DATABASE -f patch_batch_private_dan_info_bayar.sql
--- =====================================================================
-
--- 1) Info pembayaran yang ditampilkan ke murid. Ubah nilainya lewat
---    Dashboard Admin > Pengaturan (atau UPDATE langsung).
 INSERT INTO pengaturan (kunci, nilai, deskripsi) VALUES
  ('bayar_bank',        'BCA',                  'Bank tujuan transfer'),
  ('bayar_rekening',    '1234567890',           'Nomor rekening tujuan transfer (GANTI dengan rekening asli)'),
@@ -13,9 +5,6 @@ INSERT INTO pengaturan (kunci, nilai, deskripsi) VALUES
  ('bayar_qris_gambar', 'assets/qris.png',      'Lokasi gambar QRIS, relatif terhadap folder frontend')
 ON CONFLICT (kunci) DO NOTHING;
 
--- 2) Batch private: untuk tiap kelas terbit yang opsi individunya belum punya batch,
---    buat "Batch Private" dengan jam yang sama seperti batch kelompok tetapi di hari
---    Selasa/Kamis (batch kelompok jatuh di Senin/Rabu/Jumat), jadi tidak bentrok.
 DO $$
 DECLARE
     o      record;
@@ -31,7 +20,7 @@ BEGIN
           AND k.status_kelas = 'dipublikasikan' AND k.dihapus_pada IS NULL
           AND NOT EXISTS (SELECT 1 FROM batch_kelas b WHERE b.id_opsi = op.id_opsi)
     LOOP
-        BEGIN  -- subtransaksi: kalau satu kelas gagal, kelas lain tetap diproses
+        BEGIN
             SELECT min(j.tanggal_kelas) AS tgl,
                    (array_agg(j.waktu_mulai ORDER BY j.tanggal_kelas))[1] AS jam
               INTO ref

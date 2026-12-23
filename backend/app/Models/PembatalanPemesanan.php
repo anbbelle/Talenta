@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 
 class PembatalanController extends Controller
 {
-    // Menampilkan riwayat pembatalan milik murid
+
     public function index(Request $request): JsonResponse
     {
         $pengguna = $request->user();
@@ -37,7 +37,6 @@ class PembatalanController extends Controller
         return response()->json($pembatalan);
     }
 
-    // Mengajukan pembatalan pemesanan
     public function store(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([
@@ -125,7 +124,6 @@ class PembatalanController extends Controller
         ], 201);
     }
 
-    // Menampilkan semua pengajuan pembatalan untuk admin
     public function adminIndex(): JsonResponse
     {
         $pembatalan = DB::table('pembatalan_pemesanan as p')
@@ -149,7 +147,6 @@ class PembatalanController extends Controller
         return response()->json($pembatalan);
     }
 
-    // Menyetujui atau menolak pengajuan pembatalan oleh admin
     public function review(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([
@@ -302,7 +299,6 @@ class PembatalanController extends Controller
         }
     }
 
-    // Memproses pengembalian dana oleh admin
     public function prosesRefund(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([

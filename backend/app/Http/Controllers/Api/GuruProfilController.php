@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Pengguna;
 use App\Models\ProfilPengajar;
 use App\Support\Berkas;
+use App\Support\Kategori;
+use Illuminate\Validation\Rule;
 use App\Support\Notif;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +16,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
-/** Pendaftaran guru, profil, keahlian per kategori, dan ketersediaan mengajar. */
 class GuruProfilController extends Controller
 {
     use PunyaProfilGuru;
@@ -22,7 +23,6 @@ class GuruProfilController extends Controller
     private const KOLOM_PROFIL = ['biografi', 'pendidikan', 'pengalaman_tahun', 'alamat', 'kota',
         'biaya_yang_diajukan', 'nama_bank', 'nomor_rekening', 'nama_pemilik_rekening'];
 
-    /** Publik. Membuat akun guru + profil berstatus 'menunggu' (ditinjau admin). */
     public function daftar(Request $request): JsonResponse
     {
         $d = $request->validate([
@@ -41,7 +41,7 @@ class GuruProfilController extends Controller
             'nama_pemilik_rekening' => ['nullable', 'string', 'max:150'],
             'cv'                    => array_merge(['required'], Berkas::CV),
             'keahlian'                       => ['required', 'array', 'min:1', 'max:6'],
-            'keahlian.*.id_kategori'         => ['required', 'integer', 'distinct', 'exists:kategori_kelas,id_kategori'],
+            'keahlian.*.kategori'            => ['required', 'distinct', Rule::in(Kategori::SEMUA)],
             'keahlian.*.nama_sertifikat'     => ['required', 'string', 'max:200'],
             'keahlian.*.lembaga_penerbit'    => ['required', 'string', 'max:200'],
             'keahlian.*.berlaku_seumur_hidup' => ['sometimes', 'boolean'],
@@ -53,7 +53,7 @@ class GuruProfilController extends Controller
         $sertifikat = [];
         foreach ($d['keahlian'] as $i => $k) {
             $sertifikat[] = [
-                'id_kategori' => $k['id_kategori'], 'nama_sertifikat' => $k['nama_sertifikat'],
+                'kategori' => $k['kategori'], 'nama_sertifikat' => $k['nama_sertifikat'],
                 'lembaga_penerbit' => $k['lembaga_penerbit'], 'masa_berlaku' => !empty($k['berlaku_seumur_hidup']) ? null : ($k['masa_berlaku'] ?? null),
                 'file_sertifikat' => Berkas::simpan($request->file("keahlian.$i.file_sertifikat"), 'sertifikat'),
                 'status_verifikasi' => 'menunggu',
@@ -73,7 +73,7 @@ class GuruProfilController extends Controller
                 return $p;
             });
         } catch (\Throwable $e) {
-            // Gagal (misalnya email sudah dipakai): jangan tinggalkan berkas yatim.
+
             Storage::disk('local')->delete($cv);
             foreach ($sertifikat as $s) {
                 Storage::disk('public')->delete($s['file_sertifikat']);
@@ -93,9 +93,9 @@ class GuruProfilController extends Controller
     public function profil(Request $request): JsonResponse
     {
         $p = $this->profilGuru($request, false);
-        $keahlian = DB::table('keahlian_pengajar as k')->join('kategori_kelas as c', 'c.id_kategori', '=', 'k.id_kategori')
-            ->where('k.id_pengajar', $p->id_pengajar)->orderBy('c.nama_kategori')
-            ->get(['k.id_keahlian', 'k.id_kategori', 'c.nama_kategori', 'k.nama_sertifikat', 'k.lembaga_penerbit',
+        $keahlian = DB::table('keahlian_pengajar as k')
+            ->where('k.id_pengajar', $p->id_pengajar)->orderBy('k.kategori')
+            ->get(['k.id_keahlian', 'k.kategori as nama_kategori', 'k.nama_sertifikat', 'k.lembaga_penerbit',
                    'k.file_sertifikat', 'k.tanggal_terbit', 'k.masa_berlaku', 'k.portofolio', 'k.status_verifikasi', 'k.catatan_admin'])
             ->map(fn ($r) => tap($r, fn ($x) => $x->file_sertifikat = Berkas::url($x->file_sertifikat)));
 
@@ -108,10 +108,6 @@ class GuruProfilController extends Controller
         ]]);
     }
 
-    /**
-     * POST (multipart, agar bisa unggah foto). Profil 'menunggu'/'revisi' langsung diubah;
-     * profil 'aktif' mengajukan perubahan yang harus di-QC admin.
-     */
     public function ubahProfil(Request $request): JsonResponse
     {
         $p = $this->profilGuru($request, false);
@@ -154,14 +150,11 @@ class GuruProfilController extends Controller
         return response()->json(['message' => 'Perubahan diajukan dan menunggu persetujuan admin.'], 202);
     }
 
-    // ---- Keahlian -------------------------------------------------------
-
-    /** Mengajukan keahlian di satu kategori. Pengajuan yang ditolak atau kedaluwarsa bisa diajukan ulang. */
     public function simpanKeahlian(Request $request): JsonResponse
     {
         $p = $this->profilGuru($request, false);
         $d = $request->validate([
-            'id_kategori'      => ['required', 'integer', 'exists:kategori_kelas,id_kategori'],
+            'kategori'         => ['required', Rule::in(Kategori::SEMUA)],
             'nama_sertifikat'  => ['required', 'string', 'max:200'],
             'lembaga_penerbit' => ['nullable', 'string', 'max:200'],
             'tanggal_terbit'   => ['nullable', 'date'],
@@ -170,7 +163,7 @@ class GuruProfilController extends Controller
             'file_sertifikat'  => array_merge(['required'], Berkas::DOKUMEN),
         ]);
 
-        $ada = DB::table('keahlian_pengajar')->where('id_pengajar', $p->id_pengajar)->where('id_kategori', $d['id_kategori'])->first();
+        $ada = DB::table('keahlian_pengajar')->where('id_pengajar', $p->id_pengajar)->where('kategori', $d['kategori'])->first();
         if ($ada && $ada->status_verifikasi === 'terverifikasi' && (! $ada->masa_berlaku || $ada->masa_berlaku >= now()->toDateString())) {
             return response()->json(['message' => 'Keahlian di kategori ini sudah terverifikasi.', 'kode' => 'SUDAH_ADA'], 409);
         }
@@ -196,8 +189,6 @@ class GuruProfilController extends Controller
         abort_if($n === 0, 404, 'Keahlian tidak ditemukan atau sudah terverifikasi.');
         return response()->json(['message' => 'Keahlian dihapus.']);
     }
-
-    // ---- Ketersediaan ---------------------------------------------------
 
     public function tambahKetersediaan(Request $request): JsonResponse
     {

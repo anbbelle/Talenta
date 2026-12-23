@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 
 class NotifikasiController extends Controller
 {
-    // Melihat semua notifikasi milik pengguna yang sedang login
+
     public function index(Request $request): JsonResponse
     {
         $idPengguna = $request->user()->id_pengguna;
@@ -29,7 +29,6 @@ class NotifikasiController extends Controller
         ]);
     }
 
-    // Melihat detail satu notifikasi
     public function show(Request $request, int $id): JsonResponse
     {
         $notifikasi = Notifikasi::where('id_pengguna', $request->user()->id_pengguna)
@@ -48,7 +47,6 @@ class NotifikasiController extends Controller
         ]);
     }
 
-    // Menandai satu notifikasi sebagai sudah dibaca
     public function baca(Request $request, int $id): JsonResponse
     {
         $notifikasi = Notifikasi::where('id_pengguna', $request->user()->id_pengguna)
@@ -71,7 +69,6 @@ class NotifikasiController extends Controller
         ]);
     }
 
-    // Menandai seluruh notifikasi sebagai sudah dibaca
     public function bacaSemua(Request $request): JsonResponse
     {
         $jumlah = Notifikasi::where('id_pengguna', $request->user()->id_pengguna)
@@ -86,7 +83,6 @@ class NotifikasiController extends Controller
         ]);
     }
 
-    // Menghapus satu notifikasi
     public function destroy(Request $request, int $id): JsonResponse
     {
         $notifikasi = Notifikasi::where('id_pengguna', $request->user()->id_pengguna)

@@ -1,4 +1,3 @@
-// ===== Mesin dashboard kecil: modal form, tabel, tab =====
 const h = html => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 const lencana = (s, ok = ['aktif', 'terverifikasi', 'lunas', 'selesai', 'dibayar', 'tampil', 'disetujui', 'dipublikasikan']) =>
   `<span class="lencana ${ok.includes(s) ? 'ok' : (['ditolak', 'dibatalkan', 'nonaktif', 'kedaluwarsa', 'disembunyikan'].includes(s) ? 'bahaya' : '')}">${esc(String(s).replace(/_/g, ' '))}</span>`;
@@ -20,7 +19,7 @@ function modal(judul, isi) {
   document.body.append(m);
   return m;
 }
-/** fields: {n, l, t: text|number|date|time|select|textarea|file|hidden, o: [[nilai,label]], r: wajib, v: bawaan} */
+
 function formModal(judul, fields, kirim, setelah, catatan) {
   const isi = x => {
     const wajib = x.r ? 'required' : '';
@@ -50,7 +49,7 @@ function formModal(judul, fields, kirim, setelah, catatan) {
     } catch (er) { gal.textContent = pesanGalat(er); tmb.disabled = false; }
   };
 }
-/** Aksi tanpa form: konfirmasi lalu panggil. */
+
 async function jalankan(teks, fn, setelah) {
   if (teks && !confirm(teks)) return;
   try { const r = await fn(); if (r?.message) alert(r.message); if (setelah) setelah(r); }
@@ -72,9 +71,17 @@ function tabel(rows, kolom, aksi) {
   });
   return t;
 }
+
+function tabelUrut(rows, kolom, aksi) {
+  const kotak = h('<div><select class="isian" aria-label="Urutan" style="max-width:180px;margin-bottom:8px"><option value="baru">Terbaru dulu</option><option value="lama">Terlama dulu</option></select><div></div></div>');
+  const sel = kotak.querySelector('select'), isi = kotak.lastElementChild;
+  const muat = () => isi.replaceChildren(tabel(sel.value === 'baru' ? rows : [...rows].reverse(), kolom, aksi));
+  sel.onchange = muat; muat();
+  return kotak;
+}
 const bagian = (judul, ...isi) => { const p = h(`<div class="panel"><h2>${judul}</h2></div>`); p.append(...isi); return p; };
 function dashboard(tabs) {
-  // Admin: baris tab di halaman (#tab). Pengajar: tab ada di menu header (a[data-tab]) dan #tab tidak dipakai.
+
   const nav = document.querySelector('#tab'), isi = document.querySelector('#panel'), judulHalaman = document.querySelector('#judulHalaman');
   if (nav) nav.innerHTML = tabs.map(t => `<button data-id="${t.id}">${esc(t.judul)}</button>`).join('');
   async function buka(id) {
@@ -90,6 +97,6 @@ function dashboard(tabs) {
   }
   if (nav) nav.onclick = e => { const b = e.target.closest('button'); if (b) buka(b.dataset.id); };
   window.muatUlang = () => buka(location.hash.slice(1) || tabs[0].id);
-  window.addEventListener('hashchange', () => muatUlang());   // klik menu header
+  window.addEventListener('hashchange', () => muatUlang());
   muatUlang();
 }

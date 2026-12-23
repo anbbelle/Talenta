@@ -10,10 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Admin: materi per pertemuan, opsi kelas (harga dan honor), batch, dan jadwal. */
 class AdminKatalogController extends Controller
 {
-    // ---- Materi ---------------------------------------------------------
 
     public function tambahMateri(Request $request, int $idKelas): JsonResponse
     {
@@ -31,15 +29,12 @@ class AdminKatalogController extends Controller
         return response()->json(['data' => DB::table('rincian_materi')->where('id_materi', $id)->first()]);
     }
 
-    /** Gagal 409 MASIH_DIPAKAI bila materi sudah punya jadwal. */
     public function hapusMateri(int $id): JsonResponse
     {
         $n = DB::table('rincian_materi')->where('id_materi', $id)->delete();
         abort_if($n === 0, 404, 'Materi tidak ditemukan.');
         return response()->json(['message' => 'Materi dihapus.']);
     }
-
-    // ---- Opsi kelas -----------------------------------------------------
 
     public function tambahOpsi(Request $request, int $idKelas): JsonResponse
     {
@@ -67,8 +62,6 @@ class AdminKatalogController extends Controller
         abort_if($n === 0, 404, 'Opsi tidak ditemukan.');
         return response()->json(['message' => 'Opsi dihapus.']);
     }
-
-    // ---- Batch ----------------------------------------------------------
 
     public function tambahBatch(Request $request, int $idOpsi): JsonResponse
     {
@@ -109,10 +102,6 @@ class AdminKatalogController extends Controller
         return response()->json(['data' => ['batch' => $b, 'jadwal' => $jadwal, 'pemesanan' => $pemesanan]]);
     }
 
-    /**
-     * Membatalkan batch oleh admin (misalnya guru tidak bisa mengajar dan tidak ada pengganti).
-     * sumber 'guru' = refund proporsional sesi yang belum terlaksana; 'sistem' = refund penuh.
-     */
     public function batalkanBatch(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['alasan' => ['required', 'string'], 'sumber' => ['required', Rule::in(['guru', 'sistem'])]]);
@@ -126,7 +115,7 @@ class AdminKatalogController extends Controller
             DB::table('batch_kelas')->where('id_batch', $id)->update(['status_batch' => 'dibatalkan']);
             $n = 0;
             foreach (DB::table('pemesanan')->where('id_batch', $id)->where('status_pemesanan', 'aktif')->get(['id_pemesanan', 'id_pengguna']) as $pm) {
-                // Hitung refund SEBELUM jadwal diubah, supaya proporsi sesi tersisa benar.
+
                 $refund = DB::selectOne('select fn_hitung_refund(?, ?) as v', [$pm->id_pemesanan, $d['sumber']])->v;
                 $idBatal = DB::table('pembatalan_pemesanan')->insertGetId([
                     'id_pemesanan' => $pm->id_pemesanan, 'id_pengaju' => null, 'alasan_pembatalan' => 'Batch dibatalkan: ' . $d['alasan'],
@@ -147,9 +136,6 @@ class AdminKatalogController extends Controller
         return response()->json(['message' => "Batch dibatalkan. $jumlah pemesanan aktif masuk antrean refund."]);
     }
 
-    // ---- Jadwal ---------------------------------------------------------
-
-    /** Membuat jadwal banyak pertemuan sekaligus untuk satu batch (semua atau tidak sama sekali). */
     public function tambahJadwal(Request $request, int $idBatch): JsonResponse
     {
         abort_if(! DB::table('batch_kelas')->where('id_batch', $idBatch)->exists(), 404, 'Batch tidak ditemukan.');
@@ -169,7 +155,6 @@ class AdminKatalogController extends Controller
         return response()->json(['message' => count($ids) . ' sesi dijadwalkan.', 'id_jadwal' => $ids], 201);
     }
 
-    /** Mengubah tanggal/jam sesi yang masih terjadwal; murid dan guru diberi tahu. */
     public function ubahJadwal(Request $request, int $id): JsonResponse
     {
         $d = $request->validate([
@@ -198,8 +183,6 @@ class AdminKatalogController extends Controller
         return response()->json(['message' => 'Sesi dihapus.']);
     }
 
-    // ---------------------------------------------------------------
-
     private function aturanMateri(bool $sebagian = false): array
     {
         $w = $sebagian ? 'sometimes' : 'required';
@@ -221,7 +204,6 @@ class AdminKatalogController extends Controller
         ];
     }
 
-    /** Opsi Individu selalu berkuota 1 (aturan database). */
     private function rapikanOpsi(array $d): array
     {
         if (($d['tipe_kelas'] ?? null) === 'individu') {

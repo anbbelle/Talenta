@@ -24,7 +24,6 @@ use App\Http\Controllers\Api\UlasanPengajarController;
 use App\Http\Middleware\BatasiPeran;
 use Illuminate\Support\Facades\Route;
 
-// ======================= Publik =======================
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('/daftar-guru', [GuruProfilController::class, 'daftar'])->middleware('throttle:10,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
@@ -35,13 +34,11 @@ Route::get('/kelas/{slug}', [KatalogController::class, 'show']);
 Route::get('/pengajar', [KatalogController::class, 'guru']);
 Route::get('/pengajar/{id}', [KatalogController::class, 'guruDetail']);
 
-// ======================= Harus masuk =======================
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/saya', [AuthController::class, 'saya']);
     Route::put('/saya', [AuthController::class, 'ubahSaya']);
 
-    // Notifikasi: NotifikasiController (blm_lese). POST baca-semua dipertahankan dari versi lengkap.
     Route::prefix('notifikasi')->group(function () {
         Route::get('/', [NotifikasiController::class, 'index']);
         Route::post('/baca-semua', [InteraksiController::class, 'bacaSemua']);
@@ -51,7 +48,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/{id}', [NotifikasiController::class, 'destroy'])->whereNumber('id');
     });
 
-    // ---------------- Murid ----------------
     Route::middleware(BatasiPeran::class . ':murid')->group(function () {
         Route::get('/favorit', [InteraksiController::class, 'favorit']);
         Route::post('/favorit', [InteraksiController::class, 'tambahFavorit']);
@@ -60,7 +56,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/info-pembayaran', [PemesananController::class, 'infoPembayaran']);
         Route::get('/pemesanan', [PemesananController::class, 'index']);
         Route::post('/pemesanan', [PemesananController::class, 'store']);
-        Route::get('/pemesanan/pembatalan', [PembatalanController::class, 'indexMurid']);   // blm_lese (harus sebelum {id})
+        Route::get('/pemesanan/pembatalan', [PembatalanController::class, 'indexMurid']);
         Route::get('/pemesanan/{id}', [PemesananController::class, 'show'])->whereNumber('id');
         Route::post('/pemesanan/{id}/bayar', [PemesananController::class, 'bayar']);
         Route::get('/pemesanan/{id}/estimasi-refund', [PemesananController::class, 'estimasiRefund']);
@@ -68,7 +64,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/pemesanan/{id}/izin', [PemesananController::class, 'izin']);
         Route::post('/pemesanan/{id}/ulasan', [PemesananController::class, 'ulasan']);
 
-        // --- tambahan dari blm_lese (belum dipakai frontend) ---
         Route::post('/pemesanan/{id}/pembayaran', [PembayaranController::class, 'store']);
         Route::post('/pemesanan/{id}/pembatalan', [PembatalanController::class, 'store']);
         Route::get('/ulasan', [UlasanPengajarController::class, 'index']);
@@ -77,7 +72,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/ulasan/{id}', [UlasanPengajarController::class, 'destroy']);
     });
 
-    // ---------------- Guru ----------------
     Route::middleware(BatasiPeran::class . ':pengajar')->prefix('guru')->group(function () {
         Route::get('/profil', [GuruProfilController::class, 'profil']);
         Route::post('/profil', [GuruProfilController::class, 'ubahProfil']);
@@ -99,8 +93,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/sesi/{id}/selesai', [GuruMengajarController::class, 'selesai']);
         Route::post('/sesi/{id}/berhalangan', [GuruMengajarController::class, 'berhalangan']);
         Route::get('/honor', [GuruMengajarController::class, 'honor']);
+        Route::get('/rekap', [GuruMengajarController::class, 'rekap']);
+        Route::get('/catatan', [GuruMengajarController::class, 'catatan']);
+        Route::put('/catatan', [GuruMengajarController::class, 'simpanCatatan']);
 
-        // --- tambahan dari blm_lese (belum dipakai frontend) ---
         Route::get('/jadwal/{id}', [JadwalController::class, 'showGuru']);
         Route::patch('/jadwal/{id}/status', [JadwalController::class, 'ubahStatus']);
         Route::get('/jadwal/{id}/kehadiran', [KehadiranController::class, 'index']);
@@ -114,12 +110,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/ulasan', [UlasanPengajarController::class, 'indexGuru']);
     });
 
-    // ---------------- Admin ----------------
     Route::middleware(BatasiPeran::class . ':admin')->prefix('admin')->group(function () {
         Route::get('/antrean', [AdminTransaksiController::class, 'antrean']);
         Route::get('/laporan', [AdminTransaksiController::class, 'laporan']);
 
-        // Guru
         Route::get('/guru', [AdminGuruController::class, 'index']);
         Route::get('/guru/{id}', [AdminGuruController::class, 'show']);
         Route::get('/guru/{id}/cv', [AdminGuruController::class, 'cv']);
@@ -128,11 +122,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/perubahan-profil', [AdminGuruController::class, 'perubahanProfil']);
         Route::patch('/perubahan-profil/{id}', [AdminGuruController::class, 'prosesPerubahanProfil']);
 
-        // Katalog
-        Route::get('/kategori', [KategoriKelasController::class, 'semua']);
-        Route::post('/kategori', [KategoriKelasController::class, 'store']);
-        Route::put('/kategori/{id}', [KategoriKelasController::class, 'update']);
-        Route::delete('/kategori/{id}', [KategoriKelasController::class, 'destroy']);
+        Route::get('/kategori', [KategoriKelasController::class, 'index']);
 
         Route::get('/kelas', [KelasAdminController::class, 'index']);
         Route::post('/kelas', [KelasAdminController::class, 'store']);
@@ -156,17 +146,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/jadwal/{id}', [AdminKatalogController::class, 'ubahJadwal']);
         Route::delete('/jadwal/{id}', [AdminKatalogController::class, 'hapusJadwal']);
 
-        // Transaksi
         Route::get('/pembayaran', [AdminTransaksiController::class, 'pembayaran']);
         Route::patch('/pembayaran/{id}', [AdminTransaksiController::class, 'verifikasiPembayaran']);
         Route::get('/pembatalan', [AdminTransaksiController::class, 'pembatalan']);
         Route::patch('/pembatalan/{id}', [AdminTransaksiController::class, 'prosesPembatalan']);
         Route::get('/refund', [AdminTransaksiController::class, 'refund']);
-        Route::post('/refund/{id}', [AdminTransaksiController::class, 'prosesRefund']);   // POST: bisa unggah bukti
+        Route::post('/refund/{id}', [AdminTransaksiController::class, 'prosesRefund']);
         Route::get('/honor', [AdminTransaksiController::class, 'honor']);
-        Route::post('/honor/{id}', [AdminTransaksiController::class, 'prosesHonor']);     // POST: bisa unggah bukti
+        Route::post('/honor/{id}', [AdminTransaksiController::class, 'prosesHonor']);
 
-        // Pengajuan
         Route::get('/izin', [AdminPengajuanController::class, 'izin']);
         Route::patch('/izin/{id}', [AdminPengajuanController::class, 'prosesIzin']);
         Route::get('/berhalangan', [AdminPengajuanController::class, 'berhalangan']);
@@ -174,7 +162,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/berhalangan/{id}/selesaikan', [AdminPengajuanController::class, 'selesaikan']);
         Route::post('/berhalangan/{id}/ganti-semua', [AdminPengajuanController::class, 'gantiSemua']);
 
-        // Sistem
         Route::get('/ulasan', [AdminSistemController::class, 'ulasan']);
         Route::patch('/ulasan/{id}', [AdminSistemController::class, 'ubahUlasan']);
         Route::get('/pengaturan', [AdminSistemController::class, 'pengaturan']);
@@ -183,7 +170,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/pengguna/{id}/status', [AdminSistemController::class, 'ubahStatusAkun']);
         Route::get('/aktivitas', [AdminSistemController::class, 'aktivitas']);
 
-        // --- tambahan dari blm_lese (belum dipakai frontend) ---
         Route::get('/jadwal', [JadwalController::class, 'indexAdmin']);
         Route::patch('/pembatalan/{id}/review', [PembatalanController::class, 'review']);
         Route::patch('/refund/{id}', [PembatalanController::class, 'prosesRefund']);

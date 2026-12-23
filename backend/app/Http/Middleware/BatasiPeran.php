@@ -6,10 +6,6 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Pakai setelah auth:sanctum, contoh: BatasiPeran::class.':admin'
- * atau BatasiPeran::class.':admin,pengajar'
- */
 class BatasiPeran
 {
     public function handle(Request $request, Closure $next, string ...$peran): Response

@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Kegiatan mengajar: jadwal, kehadiran, progress, menyelesaikan sesi, melapor berhalangan, dan honor. */
 class GuruMengajarController extends Controller
 {
     use PunyaProfilGuru;
@@ -29,16 +28,65 @@ class GuruMengajarController extends Controller
             ->where('j.id_pengajar_efektif', $p->id_pengajar)
             ->when($dari, fn ($q) => $q->where('j.tanggal_kelas', '>=', $dari))
             ->when($sampai, fn ($q) => $q->where('j.tanggal_kelas', '<=', $sampai))
-            ->selectRaw("j.id_jadwal, j.tanggal_kelas, j.waktu_mulai, j.waktu_selesai, j.status_jadwal,
+            ->selectRaw("j.id_jadwal, j.tanggal_kelas, j.waktu_mulai, j.waktu_selesai, j.status_jadwal, j.catatan, j.id_batch,
                 k.nama_kelas, b.nama_batch, m.urutan_pertemuan, m.topik,
                 (select count(*) from peserta_kelas pk join pemesanan pm on pm.id_pemesanan = pk.id_pemesanan
                   where pm.id_batch = j.id_batch and pm.status_pemesanan in ('aktif','selesai')) as jumlah_peserta")
             ->orderBy('j.tanggal_kelas')->orderBy('j.waktu_mulai')->get();
 
+        $peserta = $this->pesertaPerBatch($baris->pluck('id_batch')->all());
+        $baris->each(fn ($r) => $r->peserta = $peserta->get($r->id_batch, collect())->values());
+
         return response()->json(['data' => $baris]);
     }
 
-    /** Detail satu sesi beserta daftar peserta, kehadiran, dan progress yang sudah diisi. */
+    public function catatan(Request $request): JsonResponse
+    {
+        $p = $this->profilGuru($request, false);
+        return response()->json(['data' => DB::table('catatan_jadwal')->where('id_pengajar', $p->id_pengajar)->get(['tanggal', 'isi'])]);
+    }
+
+    public function simpanCatatan(Request $request): JsonResponse
+    {
+        $p = $this->profilGuru($request, false);
+        $d = $request->validate(['tanggal' => ['required', 'date_format:Y-m-d'], 'isi' => ['nullable', 'string', 'max:2000']]);
+        $kunci = ['id_pengajar' => $p->id_pengajar, 'tanggal' => $d['tanggal']];
+        if (empty($d['isi'])) {
+            DB::table('catatan_jadwal')->where($kunci)->delete();
+        } else {
+            DB::table('catatan_jadwal')->updateOrInsert($kunci, ['isi' => $d['isi']]);
+        }
+        return response()->json(['message' => 'Catatan disimpan.']);
+    }
+
+    public function rekap(Request $request): JsonResponse
+    {
+        $p = $this->profilGuru($request, false);
+        $sesi = DB::table('jadwal_kelas as j')
+            ->join('batch_kelas as b', 'b.id_batch', '=', 'j.id_batch')
+            ->join('opsi_kelas as o', 'o.id_opsi', '=', 'b.id_opsi')
+            ->join('kelas as k', 'k.id_kelas', '=', 'o.id_kelas')
+            ->join('rincian_materi as m', 'm.id_materi', '=', 'j.id_materi')
+            ->leftJoin('pembayaran_honor_pengajar as h', 'h.id_jadwal', '=', 'j.id_jadwal')
+            ->where('j.id_pengajar_efektif', $p->id_pengajar)->where('j.status_jadwal', 'selesai')
+            ->orderByDesc('j.tanggal_kelas')->orderByDesc('j.waktu_mulai')
+            ->get(['j.id_jadwal', 'j.id_batch', 'j.tanggal_kelas', 'k.nama_kelas', 'm.topik', 'h.jumlah_honor', 'h.status_pembayaran']);
+        $peserta = $this->pesertaPerBatch($sesi->pluck('id_batch')->all());
+        $sesi->each(fn ($r) => $r->peserta = $peserta->get($r->id_batch, collect())->values());
+
+        return response()->json(['data' => $sesi]);
+    }
+
+    private function pesertaPerBatch(array $idBatch)
+    {
+        return DB::table('peserta_kelas as pk')
+            ->join('pemesanan as pm', 'pm.id_pemesanan', '=', 'pk.id_pemesanan')
+            ->whereIn('pm.id_batch', array_unique($idBatch))->whereIn('pm.status_pemesanan', ['aktif', 'selesai'])
+            ->orderBy('pk.nama_peserta')
+            ->get(['pm.id_batch', 'pk.id_peserta', 'pk.nama_peserta', 'pk.catatan_alergi'])
+            ->groupBy('id_batch');
+    }
+
     public function sesi(Request $request, int $id): JsonResponse
     {
         $j = $this->sesiMilik($request, $id);
@@ -56,7 +104,6 @@ class GuruMengajarController extends Controller
         return response()->json(['data' => ['sesi' => $j, 'materi' => $materi, 'peserta' => $peserta]]);
     }
 
-    /** Catat kehadiran banyak peserta sekaligus. */
     public function kehadiran(Request $request, int $id): JsonResponse
     {
         $j = $this->sesiMilik($request, $id);
@@ -78,7 +125,6 @@ class GuruMengajarController extends Controller
         return response()->json(['message' => 'Kehadiran tersimpan.']);
     }
 
-    /** POST multipart: progress satu peserta di sesi ini. */
     public function progress(Request $request, int $id, int $idPeserta): JsonResponse
     {
         $j = $this->sesiMilik($request, $id);
@@ -97,10 +143,6 @@ class GuruMengajarController extends Controller
         return response()->json(['message' => 'Progress tersimpan.']);
     }
 
-    /**
-     * Menandai sesi selesai (hari sesi sudah tiba, semua peserta sudah dicatat kehadirannya).
-     * Trigger database lalu membuat tagihan honor dan menutup batch/pemesanan bila ini sesi terakhir.
-     */
     public function selesai(Request $request, int $id): JsonResponse
     {
         $j = $this->sesiMilik($request, $id);
@@ -122,7 +164,6 @@ class GuruMengajarController extends Controller
         return response()->json(['message' => 'Sesi ditandai selesai. Honor sesi ini masuk antrean admin.']);
     }
 
-    /** Guru melapor tidak bisa mengajar. Admin langsung diberi notifikasi oleh trigger database. */
     public function berhalangan(Request $request, int $id): JsonResponse
     {
         $j = $this->sesiMilik($request, $id);
@@ -163,8 +204,6 @@ class GuruMengajarController extends Controller
         }
         return response()->json(['data' => $baris, 'ringkasan' => $ringkas]);
     }
-
-    // ---------------------------------------------------------------
 
     private function sesiMilik(Request $request, int $id): object
     {

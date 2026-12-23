@@ -11,7 +11,6 @@ class Pemesanan extends Model
     protected $primaryKey = 'id_pemesanan';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_pemesanan', 'peran_murid'];
 
     protected $casts = [
@@ -19,8 +18,6 @@ class Pemesanan extends Model
         'tanggal_pemesanan' => 'datetime',
         'batas_waktu_pembayaran' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function batch()
     {

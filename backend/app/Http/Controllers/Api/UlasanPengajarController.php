@@ -11,7 +11,7 @@ use Illuminate\Database\QueryException;
 
 class UlasanPengajarController extends Controller
 {
-    // Melihat ulasan milik murid yang sedang login
+
     public function index(): JsonResponse
     {
         $pengguna = auth()->user();
@@ -40,7 +40,6 @@ class UlasanPengajarController extends Controller
         ]);
     }
 
-    // Membuat ulasan pengajar
     public function store(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -108,7 +107,6 @@ class UlasanPengajarController extends Controller
         }
     }
 
-    // Mengubah ulasan milik murid
     public function update(Request $request, $id): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -168,7 +166,6 @@ class UlasanPengajarController extends Controller
         ]);
     }
 
-    // Menghapus ulasan milik murid
     public function destroy($id): JsonResponse
     {
         $pengguna = auth()->user();
@@ -195,7 +192,6 @@ class UlasanPengajarController extends Controller
         ]);
     }
 
-    // Pengajar melihat ulasan untuk kelas yang diajarnya
     public function indexGuru(): JsonResponse
     {
         $pengguna = auth()->user();

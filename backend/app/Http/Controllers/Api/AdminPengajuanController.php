@@ -11,10 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Admin: izin murid dan guru berhalangan (memanggil fungsi database). */
 class AdminPengajuanController extends Controller
 {
-    // ---- Izin murid -----------------------------------------------------
 
     public function izin(Request $request): JsonResponse
     {
@@ -23,10 +21,6 @@ class AdminPengajuanController extends Controller
         return response()->json(['data' => $baris]);
     }
 
-    /**
-     * Disetujui: kehadiran semua peserta pemesanan itu di sesi tersebut dicatat 'izin' (atau 'sakit'),
-     * dan sesi susulan (id_jadwal_baru) boleh diisi admin.
-     */
     public function prosesIzin(Request $request, int $id): JsonResponse
     {
         $d = $request->validate([
@@ -60,8 +54,6 @@ class AdminPengajuanController extends Controller
         return response()->json(['message' => 'Pengajuan izin diproses.']);
     }
 
-    // ---- Guru berhalangan -----------------------------------------------
-
     public function berhalangan(Request $request): JsonResponse
     {
         $status = $request->query('status', 'menunggu');
@@ -69,7 +61,6 @@ class AdminPengajuanController extends Controller
         return response()->json(['data' => $baris]);
     }
 
-    /** Pratinjau: sesi mana saja milik guru itu yang bisa diambil pengganti (tanpa mengubah data). */
     public function pratinjau(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['id_pengganti' => ['required', 'integer'], 'sampai' => ['nullable', 'date']]);
@@ -78,7 +69,6 @@ class AdminPengajuanController extends Controller
         return response()->json(['data' => $hasil, 'semua_bisa' => collect($hasil)->every(fn ($r) => $r->bisa)]);
     }
 
-    /** Menyelesaikan SATU sesi: guru_pengganti, reschedule (butuh id_jadwal_baru), atau batal. */
     public function selesaikan(Request $request, int $id): JsonResponse
     {
         $d = $request->validate([
@@ -92,7 +82,6 @@ class AdminPengajuanController extends Controller
         return response()->json(['message' => 'Laporan tutor berhalangan diselesaikan. Peserta terdampak sudah diberi tahu.']);
     }
 
-    /** Guru berhalangan beberapa hari: ganti semua sesi mendatang dengan satu pengganti (semua atau tidak sama sekali). */
     public function gantiSemua(Request $request, int $id): JsonResponse
     {
         $d = $request->validate(['id_pengganti' => ['required', 'integer'], 'sampai' => ['nullable', 'date'], 'catatan' => ['nullable', 'string']]);
@@ -102,8 +91,6 @@ class AdminPengajuanController extends Controller
         Audit::catat($request->user()->id_pengguna, 'Ganti tutor semua sesi', "$n sesi", 'pengajuan_reschedule', $id);
         return response()->json(['message' => "$n sesi dialihkan ke tutor pengganti.", 'jumlah_sesi' => $n]);
     }
-
-    // ---------------------------------------------------------------
 
     private function pengajuanGuru(int $id): object
     {
@@ -119,7 +106,7 @@ class AdminPengajuanController extends Controller
             ->join('rincian_materi as m', 'm.id_materi', '=', 'j.id_materi')->join('batch_kelas as b', 'b.id_batch', '=', 'j.id_batch')
             ->join('opsi_kelas as o', 'o.id_opsi', '=', 'b.id_opsi')->join('kelas as k', 'k.id_kelas', '=', 'o.id_kelas')
             ->join('pengguna as u', 'u.id_pengguna', '=', 'x.id_pengaju')
-            ->where('x.jenis_pengaju', $jenis)->where('x.status_pengajuan', $status)->orderBy('j.tanggal_kelas')
+            ->where('x.jenis_pengaju', $jenis)->where('x.status_pengajuan', $status)->orderByDesc('x.tanggal_pengajuan')
             ->get(['x.id_pengajuan', 'x.id_jadwal', 'x.id_pemesanan', 'u.nama_lengkap as nama_pengaju', 'k.nama_kelas', 'b.id_batch', 'b.nama_batch',
                    'm.topik', 'j.tanggal_kelas', 'j.waktu_mulai', 'j.id_pengajar_efektif', 'x.alasan', 'x.bukti_pendukung',
                    'x.status_pengajuan', 'x.jenis_penyelesaian', 'x.tanggal_pengajuan']);

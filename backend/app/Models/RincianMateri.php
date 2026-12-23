@@ -11,14 +11,11 @@ class RincianMateri extends Model
     protected $primaryKey = 'id_materi';
     public $timestamps = false;
 
-    // Kolom identity, generated, dan yang diisi trigger tidak boleh diisi dari aplikasi.
     protected $guarded = ['id_materi'];
 
     protected $casts = [
         'tanggal_diperbarui' => 'datetime',
     ];
-
-    // --- Relasi (dibuat dari foreign key) ---
 
     public function jadwalKelas()
     {
