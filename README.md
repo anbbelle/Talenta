@@ -22,7 +22,20 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Buat database `baking_class` di PostgreSQL, lalu isi bagian `DB_*` di `.env`. Setelah itu:
+Di Windows (Command Prompt), ganti `cp` menjadi `copy`:
+
+```bat
+copy .env.example .env
+```
+
+Buat database `baking_class` di PostgreSQL, lalu buka `backend/.env` dan sesuaikan bagian ini:
+
+```env
+DB_DATABASE=baking_class
+DB_PASSWORD=password_postgresql_kamu
+```
+
+`DB_PASSWORD` diisi password PostgreSQL di komputer masing-masing. Kalau username PostgreSQL kamu bukan `postgres`, ubah juga `DB_USERNAME`. Setelah itu:
 
 ```bash
 php artisan migrate
@@ -42,13 +55,26 @@ Lalu buka `http://localhost:5500`.
 
 ## Akun contoh
 
-Kata sandi semua akun contoh: `pass123`
+Akun dummy dibuat oleh `DataAwalSeeder`. Kata sandi semua akun: `pass123`
 
-- `admin@baking.test`
-- `guru@baking.test`
-- `murid@baking.test`
+**Admin**
 
-Akun hasil seeder lain (tutor dan murid) memakai kata sandi yang sama.
+- `admintalenta@gmail.com`
+
+**Pengajar (tutor)**
+
+- `renata@gmail.com`
+- `arnold@gmail.com`
+- `juna@gmail.com`
+- `devina@gmail.com`
+
+**Murid**
+
+- `alysa@gmail.com`
+- `diva@gmail.com`
+- `bintang@gmail.com`
+- `verena@gmail.com`
+- `daffa@gmail.com`
 
 ## Pengaturan pembayaran
 

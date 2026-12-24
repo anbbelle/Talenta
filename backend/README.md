@@ -12,7 +12,9 @@ composer install
 cp .env.example .env
 php artisan key:generate
 ```
-Buat database kosong lalu isi `DB_*` di `.env`:
+
+Di Windows (Command Prompt), ganti `cp` menjadi `copy`: `copy .env.example .env`
+Buat database `baking_class`, lalu di `.env` ubah `DB_DATABASE=baking_class` dan isi `DB_PASSWORD` (serta `DB_USERNAME` bila berbeda) sesuai akun PostgreSQL masing-masing:
 ```bash
 createdb baking_class        # atau lewat pgAdmin
 ```
@@ -22,7 +24,11 @@ php artisan db:seed          # akun dan kategori contoh
 php artisan storage:link     # agar bukti bayar/sertifikat/foto bisa diakses
 php artisan serve            # http://localhost:8000
 ```
-Akun contoh (kata sandi `password123`): `admin@baking.test`, `guru@baking.test`, `murid@baking.test`.
+Akun dummy (kata sandi semua `pass123`):
+
+- Admin: `admintalenta@gmail.com`
+- Pengajar: `renata@gmail.com`, `arnold@gmail.com`, `juna@gmail.com`, `devina@gmail.com`
+- Murid: `alysa@gmail.com`, `diva@gmail.com`, `bintang@gmail.com`, `verena@gmail.com`, `daffa@gmail.com`
 
 ## Proses otomatis
 Kedaluwarsa pemesanan, penutupan batch, pembatalan batch kurang kuota, dan pengingat jadwal berjalan
